@@ -58,7 +58,7 @@ It installs a local daemon and embedded Caddy. The daemon pulls images, deploys 
 
 ## Project
 
-- Status: v1 preview, open source
+- Status: v0.1.0 preview, open source
 - Email: hello@hardvoxel.com
 - Hosting provider: OVH SAS, Roubaix, France
 
@@ -67,7 +67,7 @@ The publisher's identification details are on file with the host under Article 1
 ## Roadmap
 
 - Now: single-server appliance with HTTPS, TLS, secrets, rollback, and upgrades.
-- Next: first tagged release.
+- Next: v1.x improvements such as \`hardvoxel init\` and JSON status.
 - Later: multi-server capacity pooling across machines.
 
 ## Links

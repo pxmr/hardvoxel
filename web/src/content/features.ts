@@ -22,7 +22,7 @@ export const featureFaq = [
   {
     question: "Is it production-ready?",
     answer:
-      "It is a v1 preview. The core deploy, rollback, secrets, upgrade, and alpha migration paths are tested, but the first tagged release is still pending. The schema may change before v1.",
+      "It is a v0.1.0 preview. The core deploy, rollback, secrets, upgrade, and alpha migration paths are tested. The schema may change before v1.",
   },
 ];
 

@@ -4,7 +4,7 @@ export const docsIntro =
   "Hardvoxel is a single-server appliance for prebuilt OCI images. Install the daemon and embedded Caddy once, then deploy over HTTPS from your project repository.";
 
 export const docsPreview =
-  "V1 preview. The core deploy, rollback, secrets, upgrade, and alpha migration paths are tested. The first tagged release is pending.";
+  "V0.1.0 preview. The core deploy, rollback, secrets, upgrade, and alpha migration paths are tested.";
 
 export const docsBody = `## Requirements
 

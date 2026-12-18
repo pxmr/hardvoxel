@@ -40,9 +40,9 @@ function TermsPage() {
 
           <h2 className="display mt-16 text-3xl">What this site is</h2>
           <p className="mt-6 text-sm text-muted-foreground">
-            This site documents Hardvoxel, an open-source project. The software is a v1 preview, so
-            features and the config format may change. Browsing the site does not create a service
-            agreement, and no hosted service is offered.
+            This site documents Hardvoxel, an open-source project. The software is a v0.1.0 preview,
+            so features and the config format may change. Browsing the site does not create a
+            service agreement, and no hosted service is offered.
           </p>
 
           <h2 className="display mt-16 text-3xl">Acceptable use</h2>

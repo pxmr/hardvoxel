@@ -15,11 +15,7 @@ separate React/TanStack Start app. The daemon adds SQLite state, the HTTPS contr
 Caddy, secrets, rollback, and in-place upgrades. Multi-server pooling is later.
 
 The architecture is described in [ARCHITECTURE.md](ARCHITECTURE.md): a single-server appliance with
-a local daemon and an embedded Caddy ingress.
-
-## v1: single-server platform
-
-- [ ] First tagged release.
+a local daemon and an embedded Caddy ingress. The first tagged release is `v0.1.0`.
 
 ## v1.x
 

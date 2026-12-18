@@ -205,7 +205,8 @@ function AboutPage() {
                 in-place upgrades.
               </li>
               <li className="border-b border-border pb-5">
-                <span className="font-medium text-foreground">Next.</span> First tagged release.
+                <span className="font-medium text-foreground">Next.</span> V1.x improvements such as
+                hardvoxel init and JSON status.
               </li>
               <li>
                 <span className="font-medium text-foreground">Later.</span> Multi-server capacity
