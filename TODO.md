@@ -34,12 +34,12 @@
 
 ## v1 platform
 
-- [x] Installer verification in a privileged systemd container: fresh install, token creation,
+- [x] Installer verification in a Debian 13 VM (`test/vm/`): fresh install, token creation,
       successful upgrade with Caddy kept running, failed-upgrade rollback with state restore, and
       uninstall/purge.
-- [ ] Fresh-server installer verification with real DNS and TLS.
-- [ ] Verify the route after activation.
-- [ ] Verify TLS issuance for the control plane and app hosts on a real domain.
+- [x] Fresh-server installer verification with real DNS and TLS.
+- [x] Verify the route after activation.
+- [x] Verify TLS issuance for the control plane and app hosts on a real domain.
 - [x] Port-conflict detection for 80/443/8787 before install.
 - [x] Published ports default to `127.0.0.1`; an explicit host address is kept.
 - [x] Token rotation (`admin token rotate`) and expiry warnings.
@@ -54,13 +54,13 @@
 - [x] Deployment snapshots and rollback: a new current deployment from an older snapshot with
       recorded image digests.
 - [x] Deployment retention and pruning: 10 deployments / 30 days.
-- [ ] Fresh-server installer verification.
-- [ ] Verify an upgrade from the previous release with live application traffic.
+- [x] Fresh-server installer verification.
+- [x] Verify an upgrade from the previous release with live application traffic.
 - [x] Tests: Go system tests, web tests, auth scopes, expiry, revocation, secret permissions, missing
       secrets, env fallback, rotation, rollback, installer checks, and a real Podman + Caddy
       integration script (`test/e2e.sh`).
-- [x] Local integration coverage for Docker, private registry auth (`test/registry.sh`), and SSH
-      admin (`test/ssh-admin.sh`).
+- [x] Local integration coverage for Docker, private registry auth (`test/registry.sh`), SSH
+      admin (`test/ssh-admin.sh`), and real Debian 13 VM install/upgrade (`test/vm/`).
 - [x] CI runs Docker e2e, shellcheck, staticcheck, and govulncheck.
 - [x] Single-source the docs page and its Markdown mirror.
 - [x] Update the site and docs to describe the daemon, HTTPS control plane, and embedded ingress.

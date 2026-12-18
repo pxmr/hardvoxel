@@ -33,8 +33,8 @@ a local daemon and an embedded Caddy ingress.
 - [x] Caddy supervisor, bootstrap config, Unix-socket admin, and static control-plane route.
 - [x] Boot-time route reconciliation from running containers.
 - [x] Periodic route reconciliation for out-of-band restarts.
-- [ ] Verify TLS issuance for the control plane and app hosts on a real domain.
-- [ ] Verify the route after activation.
+- [x] Verify TLS issuance for the control plane and app hosts on a real domain.
+- [x] Verify the route after activation.
 - [x] Request draining before old container removal.
 - [x] Runtime adapter for Docker and Podman.
 - [x] Project-scoped secret files with values kept out of the spec and SQLite.
@@ -45,15 +45,16 @@ a local daemon and an embedded Caddy ingress.
 - [x] Health-gated rolling and recreate deploys.
 - [x] CLI over HTTPS: `login`, `up`, `status`, `deployments`, `logs`, `down`, `rollback`, `server`,
       and local admin tokens.
-- [ ] Remote admin over SSH on a real VPS.
+- [x] Remote admin over SSH on a real VPS.
 - [x] Deployment snapshots and rollback.
 - [x] Deployment retention and pruning.
 - [x] Admin volume deletion for referenced volumes.
 - [x] Crash recovery for interrupted deployments.
 - [x] Installer script: pinned Hardvoxel/Caddy releases, systemd units, Caddy bootstrap, and service checks.
 - [x] In-place upgrades: versioned releases, state backup, daemon-only restart, and rollback.
-- [x] Installer verified in a privileged systemd container, including rollback.
-- [ ] Fresh-server installer verification with real DNS and TLS.
+- [x] Installer verified in a Debian 13 VM, including rollback (`test/vm/`).
+- [x] Fresh-server installer verification with real DNS and TLS.
+- [x] In-place upgrade verified from the previous release with live application traffic.
 - [ ] Migration from the alpha `hardvoxel.json` workflow.
 - [x] Docs and site content for the v1 preview.
 - [ ] First tagged release.
