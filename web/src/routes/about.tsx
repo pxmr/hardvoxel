@@ -205,8 +205,7 @@ function AboutPage() {
                 in-place upgrades.
               </li>
               <li className="border-b border-border pb-5">
-                <span className="font-medium text-foreground">Next.</span> Fresh-server TLS and
-                migration verification, then the first tagged release.
+                <span className="font-medium text-foreground">Next.</span> First tagged release.
               </li>
               <li>
                 <span className="font-medium text-foreground">Later.</span> Multi-server capacity

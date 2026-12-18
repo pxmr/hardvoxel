@@ -211,16 +211,21 @@ func (d *Deployer) Deploy(ctx context.Context, project string, spec config.Confi
 				strategy = "rolling"
 			}
 		}
-		if strategy == "recreate" {
-			for _, old := range existing {
-				if label(old.Config, "hardvoxel.service") != serviceName || !old.Running() {
-					continue
-				}
-				if err := d.runtime.Stop(ctx, old.ID, 10); err != nil {
-					return fail(err)
-				}
-				stopped = append(stopped, old)
+		for _, old := range existing {
+			if !old.Running() || label(old.Config, "hardvoxel.service") != serviceName {
+				continue
 			}
+			// Alpha CLI containers have project/service labels but no deployment
+			// label. Stop them before starting the new container so published
+			// ports do not conflict; a failed deploy restores them below.
+			legacy := label(old.Config, "hardvoxel.deployment") == ""
+			if strategy != "recreate" && !legacy {
+				continue
+			}
+			if err := d.runtime.Stop(ctx, old.ID, 10); err != nil {
+				return fail(err)
+			}
+			stopped = append(stopped, old)
 		}
 
 		name := runtime.ContainerName(project, serviceName, deploymentID)
@@ -292,7 +297,7 @@ func (d *Deployer) Deploy(ctx context.Context, project string, spec config.Confi
 		if containsPrepared(prepared, old.ID) {
 			continue
 		}
-		if old.Running() {
+		if old.Running() && !containsStopped(stopped, old.ID) {
 			if err := d.runtime.Stop(ctx, old.ID, 10); err != nil {
 				d.logger.Warn("could not stop old container; leaving it running",
 					"id", old.ID, "error", err)
@@ -322,6 +327,15 @@ type preparedContainer struct {
 func containsPrepared(prepared []preparedContainer, id string) bool {
 	for _, item := range prepared {
 		if item.id == id {
+			return true
+		}
+	}
+	return false
+}
+
+func containsStopped(stopped []runtime.ContainerInfo, id string) bool {
+	for _, container := range stopped {
+		if container.ID == id {
 			return true
 		}
 	}

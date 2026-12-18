@@ -1,6 +1,7 @@
 package config
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -82,6 +83,37 @@ func TestParseRejectsFlagLikeImage(t *testing.T) {
 	document := `{"project":"my-app","services":{"web":{"image":"--privileged"}}}`
 	if _, err := Parse([]byte(document), "config", Options{}); err == nil || !strings.Contains(err.Error(), "OCI image reference") {
 		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestParseAlphaConfig(t *testing.T) {
+	document := `{"project":"my-app","services":{"web":{
+	  "image":"nginx:1.27-alpine",
+	  "ports":["8080:80"],
+	  "env":{"NODE_ENV":"production","DEBUG":false},
+	  "volumes":["./data:/data"],
+	  "restart":"unless-stopped"
+	}}}`
+	parsed, err := Parse([]byte(document), "hardvoxel.json", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := parsed.Services["web"]
+	if parsed.Version != 1 || service.Restart != "unless-stopped" {
+		t.Fatalf("parsed = %#v", parsed)
+	}
+	if !reflect.DeepEqual(service.Ports, []string{"8080:80"}) {
+		t.Fatalf("ports = %#v", service.Ports)
+	}
+	if service.Env["NODE_ENV"] != "production" || service.Env["DEBUG"] != "false" {
+		t.Fatalf("env = %#v", service.Env)
+	}
+	if !reflect.DeepEqual(service.Volumes, []string{"./data:/data"}) {
+		t.Fatalf("volumes = %#v", service.Volumes)
+	}
+	if _, err := Parse([]byte(document), "hardvoxel.json", Options{Mode: "daemon"}); err == nil ||
+		!strings.Contains(err.Error(), "--local") {
+		t.Fatalf("daemon parse error = %v", err)
 	}
 }
 

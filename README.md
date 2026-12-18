@@ -5,8 +5,8 @@ Hardvoxel is an open-source, single-server appliance for running prebuilt OCI im
 It is **not** a hosted service. There is no pricing, paid plan, or support commitment.
 
 Status: **v1 preview**. The Go daemon, HTTPS control plane, embedded Caddy ingress, secrets,
-rollback, and in-place upgrades are implemented. Fresh-server TLS and migration verification, then
-the first tagged release, are still pending. Multi-server capacity pooling is later.
+rollback, and in-place upgrades are implemented. Fresh-server TLS and the alpha migration path are
+verified; the first tagged release is pending. Multi-server capacity pooling is later.
 
 ## What it does
 
@@ -60,6 +60,11 @@ Then use the direct-to-Docker development path:
 Open <http://localhost:8080>.
 
 `--local` bypasses the daemon. The v1 control plane uses `login` and then `up` without `--local`.
+
+Alpha `hardvoxel.json` files still work with `--local`. To migrate to the daemon, move HTTP
+services from `ports` to `domain` + `port`, convert bind mounts to named volumes, and move secret
+values into `hardvoxel secret set`. A successful deploy stops and removes the old alpha containers;
+a failed deploy restores them.
 
 ## Server install (v1 preview)
 

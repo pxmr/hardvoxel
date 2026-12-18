@@ -1,8 +1,8 @@
 # Architecture
 
 Status: **v1 preview.** The Go daemon and CLI, HTTPS control plane, embedded Caddy, secrets,
-rollback, in-place upgrades, and installer are implemented. Fresh-server install/TLS verification and
-the first tagged release are still pending.
+rollback, in-place upgrades, and installer are implemented. Fresh-server install/TLS verification
+and the alpha migration path are verified; the first tagged release is still pending.
 
 ## Product contract
 

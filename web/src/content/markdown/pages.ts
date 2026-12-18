@@ -67,7 +67,7 @@ The publisher's identification details are on file with the host under Article 1
 ## Roadmap
 
 - Now: single-server appliance with HTTPS, TLS, secrets, rollback, and upgrades.
-- Next: fresh-server TLS and migration verification, then the first tagged release.
+- Next: first tagged release.
 - Later: multi-server capacity pooling across machines.
 
 ## Links

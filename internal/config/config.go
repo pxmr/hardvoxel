@@ -441,7 +441,9 @@ func parseVolumes(values []string, source, label string, namedOnly bool) ([]stri
 			return nil, fail(source, fmt.Sprintf("%s[%d] must look like \"data:/data\"", label, i))
 		}
 		if namedOnly && !namedVolRE.MatchString(volume) {
-			return nil, fail(source, fmt.Sprintf("%s[%d] must be a named volume like \"data:/data\"", label, i))
+			return nil, fail(source, fmt.Sprintf(
+				"%s[%d] must be a named volume like \"data:/data\" in daemon mode (bind mounts are only supported with --local)",
+				label, i))
 		}
 	}
 	return values, nil

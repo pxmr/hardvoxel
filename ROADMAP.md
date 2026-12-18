@@ -19,7 +19,6 @@ a local daemon and an embedded Caddy ingress.
 
 ## v1: single-server platform
 
-- [ ] Migration from the alpha `hardvoxel.json` workflow.
 - [ ] First tagged release.
 
 ## v1.x
