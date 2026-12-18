@@ -165,6 +165,7 @@ make e2e             # real Podman/Docker + Caddy smoke test
 make sandbox         # offline Pebble + Caddy ACME sandbox
 make registry        # private registry auth + deploy test
 make ssh-admin       # SSH admin over a real sshd
+make vm              # Debian 13 VM installer + upgrade test (QEMU/KVM)
 ```
 
 ## Layout
@@ -177,6 +178,7 @@ test/e2e.sh          # real runtime smoke test
 test/sandbox/        # offline Pebble/Caddy ACME sandbox
 test/registry.sh     # private registry auth test
 test/ssh-admin.sh    # SSH admin integration test
+test/vm/             # Debian 13 VM installer + upgrade test
 Makefile             # build and release artifacts
 ```
 

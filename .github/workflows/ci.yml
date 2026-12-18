@@ -74,7 +74,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y shellcheck
-          shellcheck -S warning install.sh test/e2e.sh test/registry.sh test/ssh-admin.sh test/sandbox/run.sh
+          shellcheck -S warning install.sh test/e2e.sh test/registry.sh test/ssh-admin.sh test/sandbox/run.sh test/vm/run.sh test/vm/guest.sh
 
       - name: Build
         run: make build

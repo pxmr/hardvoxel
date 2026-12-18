@@ -618,20 +618,20 @@ restore_state() {
   log "Restoring state from ${BACKUP_DIR}"
   systemctl stop hardvoxel-daemon.service 2>/dev/null || true
   rm -f "${STATE_DIR}/state.db" "${STATE_DIR}/state.db-wal" "${STATE_DIR}/state.db-shm" \
-    "${STATE_DIR}/state.db-journal"
-  cp -a "${BACKUP_DIR}/state.db" "${STATE_DIR}/state.db"
+    "${STATE_DIR}/state.db-journal" || return 1
+  cp -a "${BACKUP_DIR}/state.db" "${STATE_DIR}/state.db" || return 1
   if [[ -f "${BACKUP_DIR}/state.db-wal" ]]; then
-    cp -a "${BACKUP_DIR}/state.db-wal" "${STATE_DIR}/state.db-wal"
+    cp -a "${BACKUP_DIR}/state.db-wal" "${STATE_DIR}/state.db-wal" || return 1
   fi
   if [[ -f "${BACKUP_DIR}/state.db-shm" ]]; then
-    cp -a "${BACKUP_DIR}/state.db-shm" "${STATE_DIR}/state.db-shm"
+    cp -a "${BACKUP_DIR}/state.db-shm" "${STATE_DIR}/state.db-shm" || return 1
   fi
   if [[ -f "${BACKUP_DIR}/state.db-journal" ]]; then
-    cp -a "${BACKUP_DIR}/state.db-journal" "${STATE_DIR}/state.db-journal"
+    cp -a "${BACKUP_DIR}/state.db-journal" "${STATE_DIR}/state.db-journal" || return 1
   fi
 
-  chown root:"$ADMIN_GROUP" "${STATE_DIR}/state.db"
-  chmod 0600 "${STATE_DIR}/state.db"
+  chown root:"$ADMIN_GROUP" "${STATE_DIR}/state.db" || return 1
+  chmod 0600 "${STATE_DIR}/state.db" || return 1
 }
 
 restore_binaries() {
@@ -670,11 +670,60 @@ Applications kept running. Only the daemon restarted.$([[ $UPGRADE_BINARIES -eq 
 EOF
 }
 
+remove_failed_release() {
+  [[ -n "$RELEASE_DIR" && "$RELEASE_DIR" == "${RELEASES_DIR}/"* ]] || return 0
+  if [[ -n "$PREVIOUS_RELEASE" ]] &&
+    [[ "$(readlink -f "$RELEASE_DIR" 2>/dev/null || true)" == "$(readlink -f "$PREVIOUS_RELEASE" 2>/dev/null || true)" ]]; then
+    return 0
+  fi
+  rm -rf "$RELEASE_DIR" 2>/dev/null || true
+}
+
+rollback_upgrade() {
+  local reason="$1"
+  trap - ERR
+  warn "$reason"
+  systemctl stop hardvoxel-daemon.service 2>/dev/null || true
+  if [[ $UPGRADE_BINARIES -eq 1 ]]; then
+    restore_binaries
+    systemctl restart hardvoxel-caddy.service 2>/dev/null || true
+    wait_for_caddy || true
+  fi
+  if [[ -n "$BACKUP_DIR" ]] && ! restore_state; then
+    die "upgrade failed and the state restore failed; manual recovery is required"
+  fi
+
+  if [[ -n "$PREVIOUS_RELEASE" && -d "$PREVIOUS_RELEASE" ]]; then
+    switch_release "$PREVIOUS_RELEASE" || true
+    remove_failed_release
+    systemctl restart hardvoxel-daemon.service 2>/dev/null || true
+    if wait_for_daemon; then
+      die "upgrade failed; rolled back to ${PREVIOUS_RELEASE##*/}"
+    fi
+    die "upgrade failed and the rollback is not healthy; inspect journalctl -u hardvoxel-daemon"
+  fi
+
+  die "upgrade failed and no previous Go release is available; inspect journalctl -u hardvoxel-daemon"
+}
+
+on_upgrade_error() {
+  local status=$?
+  rollback_upgrade "upgrade failed (exit ${status}); rolling back"
+}
+
 upgrade_hardvoxel() {
   install_user
   install_dirs
   fetch_release
+  if [[ -L "$CURRENT_LINK" ]]; then
+    PREVIOUS_RELEASE="$(readlink -f "$CURRENT_LINK" || true)"
+  fi
   install_release
+
+  if [[ ! -d "$(deploy_assets)/systemd" ]]; then
+    remove_failed_release
+    die "deploy assets not found at $(deploy_assets); set HARDVOXEL_BIN_DIR to a release directory that includes deploy/"
+  fi
 
   if [[ $UPGRADE_BINARIES -eq 1 ]]; then
     install_caddy
@@ -688,16 +737,20 @@ upgrade_hardvoxel() {
 
   if ! backup_state; then
     restore_binaries
+    remove_failed_release
     systemctl start hardvoxel-daemon.service 2>/dev/null || true
     die "could not back up state; the existing release was not changed"
   fi
 
+  set -E
+  trap 'on_upgrade_error' ERR
   prepare_current
   install_units
   write_env
   write_control_host
   switch_release "$RELEASE_DIR"
   install_wrappers
+  trap - ERR
 
   if start_services; then
     cleanup_binaries
@@ -706,27 +759,7 @@ upgrade_hardvoxel() {
     return
   fi
 
-  warn "the new release did not become healthy; rolling back"
-  systemctl stop hardvoxel-daemon.service 2>/dev/null || true
-  if [[ $UPGRADE_BINARIES -eq 1 ]]; then
-    restore_binaries
-    systemctl restart hardvoxel-caddy.service 2>/dev/null || true
-    wait_for_caddy || true
-  fi
-  if [[ -n "$BACKUP_DIR" ]] && ! restore_state; then
-    die "upgrade failed and the state restore failed; manual recovery is required"
-  fi
-
-  if [[ -n "$PREVIOUS_RELEASE" && -d "$PREVIOUS_RELEASE" ]]; then
-    switch_release "$PREVIOUS_RELEASE"
-    systemctl restart hardvoxel-daemon.service 2>/dev/null || true
-    if wait_for_daemon; then
-      die "upgrade failed; rolled back to ${PREVIOUS_RELEASE##*/}"
-    fi
-    die "upgrade failed and the rollback is not healthy; inspect journalctl -u hardvoxel-daemon"
-  fi
-
-  die "upgrade failed and no previous Go release is available; inspect journalctl -u hardvoxel-daemon"
+  rollback_upgrade "the new release did not become healthy; rolling back"
 }
 
 summary() {

@@ -425,6 +425,9 @@ The pure decision layer is tested without IO. The imperative shell is tested at 
 - `test/registry.sh` runs a real authenticated registry and verifies that a deploy without
   credentials fails and a deploy with credentials pulls and runs.
 - `test/ssh-admin.sh` runs a real sshd and verifies token and audit commands over SSH.
+- `test/vm/` boots a real Debian 13 VM with QEMU/KVM and systemd, runs the installer with the
+  internal Caddy profile, deploys an app with a secret, upgrades, verifies failed-upgrade rollback,
+  and uninstalls.
 
 These tests use fake DNS and a local CA, not public DNS or Let's Encrypt. A fresh VPS test is still
 required for kernel, firewall, disk, and public CA behavior.
