@@ -19,7 +19,7 @@ run_config() {
   rm -rf "${meta_dir}"
 }
 
-for cfg in MC.cfg MCRecreate.cfg MCMultiService.cfg MCMultiServiceRecreate.cfg MCLiveness.cfg; do
+for cfg in MC.cfg MCRecreate.cfg MCMultiService.cfg MCMultiServiceRecreate.cfg MCLiveness.cfg MCLivenessRecreate.cfg MCLivenessMulti.cfg; do
   run_config "${cfg}" Hardvoxel.tla
 done
 run_config MCDomain.cfg Domain.tla

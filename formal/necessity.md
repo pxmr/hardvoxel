@@ -160,6 +160,7 @@ Previously documented counterexamples:
   alpha-labeled container is removed by a daemon deploy.
 - Exposed `--retention-keep` and `--retention-days` on the daemon with flag
   validation tests and daemon `New`/`Close` lifecycle coverage.
+- Added recreate and two-project/two-service liveness model configurations.
 
 ## Coverage and dead-code pass
 

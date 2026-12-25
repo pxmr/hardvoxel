@@ -27,7 +27,9 @@ installation is needed.
 - `MCRecreate.cfg`: two projects, one service, `Strategy = "recreate"`
 - `MCMultiService.cfg`: two projects, two services, rolling
 - `MCMultiServiceRecreate.cfg`: two projects, two services, recreate
-- `MCLiveness.cfg`: liveness properties under fairness, without symmetry reduction
+- `MCLiveness.cfg`: rolling liveness, one project/two services
+- `MCLivenessRecreate.cfg`: recreate liveness, one project/two services
+- `MCLivenessMulti.cfg`: rolling liveness, two projects/two services
 - `MCDomain.cfg`: structural domain ownership and Caddy route installation
 
 The TLA+ module for each configuration is `Hardvoxel.tla` except `MCDomain.cfg`,
@@ -83,7 +85,8 @@ domain-conflict races. Those need separate models or tests.
 ## Liveness properties checked
 
 Under `LiveSpec` fairness (progress/cleanup actions weak-fair, recovery
-strong-fair):
+strong-fair), checked on rolling, recreate, and two-project/two-service
+configurations without symmetry reduction:
 
 - `DeployFinishes`: every pending/running deployment eventually succeeds or fails
 - `CleanupFinishes`: post-commit cleanup eventually completes
