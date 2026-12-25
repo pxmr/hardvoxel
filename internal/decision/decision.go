@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/pxmr/hardvoxel/internal/config"
@@ -281,9 +280,4 @@ func SelectPrunable(rows []DeploymentAge, keep, maxAgeDays int, now time.Time) [
 		prunable = append(prunable, row.ID)
 	}
 	return prunable
-}
-
-// StripContainerName removes Docker's leading slash from a container name.
-func StripContainerName(name string) string {
-	return strings.TrimPrefix(name, "/")
 }

@@ -113,9 +113,9 @@ Previously documented counterexamples:
 
 2. **`--local` direct Docker path**
    - Code: `internal/cli/local.go` and local-mode config validation.
-   - It is documented for local development and Podman demos, but has no
-     dedicated CLI execution tests (only config parse coverage).
-   - Keep if local development is part of the product; otherwise it is a
+   - It is documented for local development and now has CLI execution tests with
+     a fake runner.
+   - Keep if local development is part of the product; otherwise it remains a
      self-contained removal candidate.
 
 3. **Deployment retention defaults**
@@ -134,10 +134,9 @@ Previously documented counterexamples:
   model.
 - Keep periodic route reconciliation as a backstop; add daemon-level drift/fault
   injection only if the background ticker is meant to be relied on.
-- Make explicit product decisions on the alpha migration path and `--local`
-  before deleting them.
-- No clearly dead Go code was identified in this pass; coverage/mutation
-  analysis should precede any code deletion beyond the product decisions above.
+- Start with the product decisions on the alpha migration path and `--local`
+  before deleting them; see the coverage/dead-code pass below for code-level
+  findings.
 
 ## Follow-up evidence added
 
@@ -160,3 +159,28 @@ Previously documented counterexamples:
   first-claim conflict contract.
 - Added `--local` CLI execution tests and an e2e check that a pre-existing
   alpha-labeled container is removed by a daemon deploy.
+
+## Coverage and dead-code pass
+
+- `deadcode ./...` reported two unreachable exported helpers:
+  - `Daemon.String`
+  - `decision.StripContainerName`
+  Both were removed; the tool now reports no unreachable functions.
+- Added `TestRollbackAndDomainConflict`, covering API rollback creation and
+  rollback domain-conflict rejection; API coverage increased from 43.5% to 49.5%.
+- Package statement coverage after the pass:
+  - `decision`: 89.7%
+  - `auth`: 81.8%
+  - `ingress`: 73.8%
+  - `config`: 71.2%
+  - `state`: 67.3%
+  - `secrets`: 64.6%
+  - `runtime`: 52.9%
+  - `deployer`: 51.5%
+  - `api`: 49.5%
+  - `cli`: 18.9%, `daemon`: 9.3% (lifecycle and remote commands are heavily
+    exercised by the Podman/Caddy e2e suite and fake-runner tests)
+  - `cmd/*`: 0% unit coverage, covered by e2e/installer tests
+- Remaining unit-coverage gaps are mostly CLI remote commands, daemon
+  `New/Start/Close` lifecycle, and real runtime CLI parsing; no additional dead
+  production code was found.

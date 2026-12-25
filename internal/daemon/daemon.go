@@ -259,6 +259,3 @@ func (d *Daemon) Close(ctx context.Context) error {
 	})
 	return closeErr
 }
-
-// String is for logs.
-func (d *Daemon) String() string { return "hardvoxel-daemon" }

@@ -242,6 +242,58 @@ func TestConcurrentApplyDomainConflict(t *testing.T) {
 	waitDeployment(t, server, accepted.DeploymentID, token)
 }
 
+func TestRollbackAndDomainConflict(t *testing.T) {
+	server := newTestServer(t)
+	token := createToken(t, server, []string{"deploy", "read"})
+	spec := func(project, domain string) map[string]any {
+		return map[string]any{
+			"version": 1, "project": project,
+			"services": map[string]any{"web": map[string]any{
+				"image": "nginx", "domain": domain, "port": 80,
+			}},
+		}
+	}
+	apply := func(project, domain string) string {
+		t.Helper()
+		status, data := request(t, http.MethodPost, server.api.URL+"/v1/projects/"+project+"/apply", spec(project, domain), token)
+		if status != http.StatusAccepted {
+			t.Fatalf("apply %s status = %d: %s", project, status, data)
+		}
+		var result struct {
+			DeploymentID string `json:"deployment_id"`
+		}
+		if err := json.Unmarshal(data, &result); err != nil {
+			t.Fatal(err)
+		}
+		waitDeployment(t, server, result.DeploymentID, token)
+		return result.DeploymentID
+	}
+
+	first := apply("my-app", "app.example.com")
+	apply("my-app", "app2.example.com")
+
+	status, data := request(t, http.MethodPost, server.api.URL+"/v1/projects/my-app/rollback",
+		map[string]any{"deployment_id": first}, token)
+	if status != http.StatusAccepted {
+		t.Fatalf("rollback status = %d: %s", status, data)
+	}
+	var rollback struct {
+		DeploymentID string `json:"deployment_id"`
+	}
+	if err := json.Unmarshal(data, &rollback); err != nil {
+		t.Fatal(err)
+	}
+	waitDeployment(t, server, rollback.DeploymentID, token)
+
+	apply("my-app", "app3.example.com")
+	apply("other-app", "app.example.com")
+	status, data = request(t, http.MethodPost, server.api.URL+"/v1/projects/my-app/rollback",
+		map[string]any{"deployment_id": first}, token)
+	if status != http.StatusConflict {
+		t.Fatalf("conflicting rollback status = %d: %s", status, data)
+	}
+}
+
 func waitDeployment(t *testing.T, server *testServer, id, token string) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
