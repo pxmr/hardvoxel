@@ -77,6 +77,8 @@ func RunWith(ctx context.Context, args []string, out, errOut io.Writer, deps Dep
 		return secretCommand(ctx, rest, flags, out, deps)
 	case "backup":
 		return backupCommand(ctx, flags, out)
+	case "restore":
+		return restoreCommand(ctx, flags, out)
 	case "control-host":
 		return controlHostCommand(ctx, flags, out)
 	default:
@@ -113,6 +115,8 @@ Usage:
   hardvoxel secret rotate <name> [--restart] [--project <name>] [--ssh <target>]
   hardvoxel secret list [--project <name>] [--ssh <target>]
   hardvoxel secret rm <name> [--project <name>] [--ssh <target>]
+  hardvoxel backup --state <path> --to <path> [--include-secrets --secrets <dir>]
+  hardvoxel restore --from <archive> --state <path> --secrets <dir> --yes
   hardvoxel help
   hardvoxel version
 
@@ -131,6 +135,9 @@ Options:
   --to <file>               Backup destination file
   --from <file>             Restore source file
   --ttl <duration>          Preview lifetime (default: 24h)
+  --include-secrets         Include secrets in an encrypted backup archive
+  --secrets <dir>           Secrets directory for backup/restore
+  --passphrase-file <file>  Read backup passphrase from a file
   -h, --help                Show this message
   --version                 Show the version
 

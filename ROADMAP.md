@@ -23,7 +23,6 @@ a local daemon and an embedded Caddy ingress. The first tagged release is `v0.1.
 - [ ] Engine API runtime adapter if events, performance, or remote engines justify it.
 - [ ] Container isolation hardening for deploy tokens.
 - [ ] Secret versioning for exact rollback.
-- [ ] Encrypted backup archive for secrets.
 - [ ] Access logs and metrics in the CLI.
 - [ ] Versioned docs.
 

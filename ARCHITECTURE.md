@@ -301,8 +301,12 @@ This lets a non-root container read its own secret without exposing the master f
 - The host should use full-disk encryption (LUKS). The installer makes a best-effort check and warns
   if it cannot detect it.
 - Do not add app-level encryption with a key on the same disk. It is not a boundary against root.
-- `hardvoxel backup --include-secrets` must warn and must not produce an unencrypted archive by
-  default.
+- `hardvoxel backup --state <db> --to <file>` writes a plain SQLite backup.
+- `hardvoxel backup --state <db> --to <file> --include-secrets --secrets <dir>` writes an
+  authenticated encrypted archive (AES-256-GCM, PBKDF2-HMAC-SHA256, chunked). It warns that secrets
+  are included and never writes an unencrypted archive to `--to`.
+- `hardvoxel restore --from <archive> --state <db> --secrets <dir> --yes` verifies and restores the
+  archive; a passphrase file or hidden prompt supplies the key.
 
 ## Why Caddy
 
@@ -624,8 +628,6 @@ replace the node proxy. Shared storage across machines is not promised.
 - Whether v1 ships a shell installer, distro packages, or both.
 - Whether the daemon API is a documented, stable contract in v1 or private to the CLI.
 - Secret versioning for exact rollback reproduction.
-- Whether `hardvoxel backup --include-secrets` emits an encrypted archive or delegates encryption
-  to the operator.
 - How much of the existing `hardvoxel.json` schema survives the move to daemon-managed state.
 - Rootless runtime support. Rootful Docker is the v1 assumption.
 - Rate-limit and audit-retention policy.

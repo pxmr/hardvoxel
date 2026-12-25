@@ -110,6 +110,8 @@ Run \`hardvoxel up --env staging\`. Commands that resolve the project from confi
 - stop: stop the project's containers and keep its state.
 - down: stop and remove the project's containers and network.
 - secret set|rotate|list|rm: manage project secrets on the server, locally or with --ssh.
+- backup: back up SQLite state; with --include-secrets write an encrypted state+secrets archive.
+- restore: verify and restore an encrypted backup archive.
 - admin token|audit|volume: manage tokens, audit events, and volume rm/backup/restore.
 
 ## Configuration

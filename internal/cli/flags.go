@@ -10,29 +10,32 @@ const defaultAdminSocket = "/run/hardvoxel/admin.sock"
 
 // Flags are the CLI options.
 type Flags struct {
-	Config        string
-	Server        string
-	JSON          bool
-	Force         bool
-	Restart       bool
-	Follow        bool
-	Project       string
-	SSH           string
-	Name          string
-	Scopes        string
-	ExpiresInDays *int
-	NoExpiry      bool
-	Limit         int
-	TokenStdin    bool
-	Yes           bool
-	AdminSocket   string
-	StatePath     string
-	To            string
-	From          string
-	TTL           string
-	Environment   string
-	Help          bool
-	Version       bool
+	Config         string
+	Server         string
+	JSON           bool
+	Force          bool
+	Restart        bool
+	Follow         bool
+	Project        string
+	SSH            string
+	Name           string
+	Scopes         string
+	ExpiresInDays  *int
+	NoExpiry       bool
+	Limit          int
+	TokenStdin     bool
+	Yes            bool
+	AdminSocket    string
+	StatePath      string
+	To             string
+	From           string
+	TTL            string
+	Environment    string
+	IncludeSecrets bool
+	SecretsPath    string
+	PassphraseFile string
+	Help           bool
+	Version        bool
 }
 
 // ParseArgs parses flags anywhere in the argument list.
@@ -200,6 +203,24 @@ func ParseArgs(args []string) (Flags, []string, error) {
 			flags.Environment = value
 		case strings.HasPrefix(arg, "--env="):
 			flags.Environment = strings.TrimPrefix(arg, "--env=")
+		case arg == "--include-secrets":
+			flags.IncludeSecrets = true
+		case arg == "--secrets":
+			value, err := needValue(args, &index, arg)
+			if err != nil {
+				return flags, nil, err
+			}
+			flags.SecretsPath = value
+		case strings.HasPrefix(arg, "--secrets="):
+			flags.SecretsPath = strings.TrimPrefix(arg, "--secrets=")
+		case arg == "--passphrase-file":
+			value, err := needValue(args, &index, arg)
+			if err != nil {
+				return flags, nil, err
+			}
+			flags.PassphraseFile = value
+		case strings.HasPrefix(arg, "--passphrase-file="):
+			flags.PassphraseFile = strings.TrimPrefix(arg, "--passphrase-file=")
 		case strings.HasPrefix(arg, "-"):
 			return flags, nil, fmt.Errorf("unknown option %q. Run \"hardvoxel help\"", arg)
 		default:
