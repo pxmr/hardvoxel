@@ -93,7 +93,7 @@ Tokens have the form hv_<id>_<secret>, are hashed at rest, scoped, expiring, rev
 
 ## Secrets
 
-Secret values are 0600 files under /var/lib/hardvoxel/secrets. Containers receive read-only 0400 copies at /run/secrets/<name>. Values are not stored in SQLite, deployment snapshots, or logs. Use full-disk encryption and keep backups encrypted.
+Secret values are 0600 files under /var/lib/hardvoxel/secrets. Containers receive read-only 0400 copies at /run/secrets/<name>. Values are not stored in SQLite, deployment snapshots, or logs. Secrets are content-addressed, and deployments record the versions they used so rollback can restore exact secret values. Use full-disk encryption and keep backups encrypted.
 
 ## What you control
 

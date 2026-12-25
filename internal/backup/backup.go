@@ -35,6 +35,7 @@ var (
 	chunkSize         = 64 * 1024
 	projectNameRE     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 	secretNameRE      = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+	secretVersionRE   = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
 type manifest struct {
@@ -162,7 +163,11 @@ func buildArchive(ctx context.Context, statePath, secretsPath, target string) er
 			return fmt.Errorf("secrets directory contains unsupported file: %s", rel)
 		}
 		parts := strings.Split(filepath.ToSlash(rel), "/")
-		if len(parts) != 2 || !projectNameRE.MatchString(parts[0]) || !secretNameRE.MatchString(parts[1]) {
+		validCurrent := len(parts) == 2 && projectNameRE.MatchString(parts[0]) && secretNameRE.MatchString(parts[1])
+		validVersion := len(parts) == 4 && parts[1] == ".versions" &&
+			projectNameRE.MatchString(parts[0]) && secretNameRE.MatchString(parts[2]) &&
+			secretVersionRE.MatchString(parts[3])
+		if !validCurrent && !validVersion {
 			return fmt.Errorf("invalid secret path: %s", rel)
 		}
 		entries = append(entries, secretEntry{rel: filepath.ToSlash(rel), path: path})
@@ -537,10 +542,14 @@ func extractArchive(archivePath, workDir string) error {
 		case strings.HasPrefix(header.Name, "secrets/"):
 			rel := strings.TrimPrefix(header.Name, "secrets/")
 			parts := strings.Split(rel, "/")
-			if len(parts) != 2 || !projectNameRE.MatchString(parts[0]) || !secretNameRE.MatchString(parts[1]) {
+			validCurrent := len(parts) == 2 && projectNameRE.MatchString(parts[0]) && secretNameRE.MatchString(parts[1])
+			validVersion := len(parts) == 4 && parts[1] == ".versions" &&
+				projectNameRE.MatchString(parts[0]) && secretNameRE.MatchString(parts[2]) &&
+				secretVersionRE.MatchString(parts[3])
+			if !validCurrent && !validVersion {
 				return fmt.Errorf("backup archive contains invalid secret path %q", header.Name)
 			}
-			target := filepath.Join(workDir, "secrets", parts[0], parts[1])
+			target := filepath.Join(append([]string{workDir, "secrets"}, parts...)...)
 			if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 				return err
 			}

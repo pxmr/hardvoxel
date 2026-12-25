@@ -39,6 +39,33 @@ func TestStoreLifecycle(t *testing.T) {
 	}
 }
 
+func TestSecretVersions(t *testing.T) {
+	store := NewStore(t.TempDir())
+	first, err := store.Set("my-app", "db_password", "old")
+	if err != nil || first.Version == "" {
+		t.Fatalf("info = %#v, err = %v", first, err)
+	}
+	second, err := store.Set("my-app", "db_password", "new")
+	if err != nil || second.Version == "" || second.Version == first.Version {
+		t.Fatalf("info = %#v, err = %v", second, err)
+	}
+	if value, err := store.ReadVersion("my-app", "db_password", first.Version); err != nil || value != "old" {
+		t.Fatalf("old version = %q, err = %v", value, err)
+	}
+	if current, err := store.Version("my-app", "db_password"); err != nil || current != second.Version {
+		t.Fatalf("current version = %q, err = %v", current, err)
+	}
+	if value, err := store.Read("my-app", "db_password"); err != nil || value != "new" {
+		t.Fatalf("current = %q, err = %v", value, err)
+	}
+	if err := store.Remove("my-app", "db_password"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ReadVersion("my-app", "db_password", first.Version); err == nil {
+		t.Fatal("removed secret should remove versions")
+	}
+}
+
 func TestInvalidNames(t *testing.T) {
 	store := NewStore(t.TempDir())
 	if _, err := store.Set("../bad", "name", "x"); err == nil {

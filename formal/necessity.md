@@ -177,6 +177,8 @@ Previously documented counterexamples:
   selection, validation, and CLI tests.
 - Added encrypted state+secrets backup/restore archives with PBKDF2-HMAC-SHA256,
   chunked AES-256-GCM, tamper detection, and CLI tests.
+- Added content-addressed secret versions recorded by deployments; rollback
+  pins the original secret values, while removing a secret removes its versions.
 - Exposed `--retention-keep` and `--retention-days` on the daemon with flag
   validation tests and daemon `New`/`Close` lifecycle coverage.
 - Added CLI remote command tests (`up`, `status`, `deployments`, `logs`, `down`,

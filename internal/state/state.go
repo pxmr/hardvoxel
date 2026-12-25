@@ -20,7 +20,7 @@ import (
 	"github.com/pxmr/hardvoxel/internal/decision"
 )
 
-const schemaVersion = 4
+const schemaVersion = 5
 
 const timestampFormat = "2006-01-02T15:04:05.000000000Z07:00"
 
@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS deployments (
   project TEXT NOT NULL,
   spec_json TEXT NOT NULL,
   image_digests_json TEXT,
+  secret_versions_json TEXT,
   status TEXT NOT NULL,
   created_at TEXT NOT NULL,
   finished_at TEXT,
@@ -102,14 +103,15 @@ type Project struct {
 
 // Deployment is an immutable snapshot of an apply or rollback.
 type Deployment struct {
-	ID           string            `json:"id"`
-	Project      string            `json:"project"`
-	Spec         config.Config     `json:"spec"`
-	ImageDigests map[string]string `json:"image_digests"`
-	Status       string            `json:"status"`
-	CreatedAt    string            `json:"created_at"`
-	FinishedAt   *string           `json:"finished_at"`
-	Error        *string           `json:"error"`
+	ID             string            `json:"id"`
+	Project        string            `json:"project"`
+	Spec           config.Config     `json:"spec"`
+	ImageDigests   map[string]string `json:"image_digests"`
+	SecretVersions map[string]string `json:"secret_versions,omitempty"`
+	Status         string            `json:"status"`
+	CreatedAt      string            `json:"created_at"`
+	FinishedAt     *string           `json:"finished_at"`
+	Error          *string           `json:"error"`
 }
 
 // AuditEvent is one local audit record.
@@ -218,6 +220,13 @@ func (s *Store) migrate() error {
 			    ORDER BY created_at DESC, rowid DESC LIMIT 1
 			  ))`); err != nil {
 			return err
+		}
+	}
+	if current < 5 {
+		if !hasColumn(tx, "deployments", "secret_versions_json") {
+			if _, err := tx.Exec("ALTER TABLE deployments ADD COLUMN secret_versions_json TEXT"); err != nil {
+				return err
+			}
 		}
 	}
 	if _, err := tx.Exec(
@@ -520,10 +529,10 @@ func (s *Store) UnchangedDeployment(project, specHash string) (*Deployment, erro
 func scanDeployment(scanner interface{ Scan(...any) error }) (*Deployment, error) {
 	var record Deployment
 	var specJSON string
-	var digestsJSON sql.NullString
+	var digestsJSON, secretVersionsJSON sql.NullString
 	var finishedAt, deploymentErr sql.NullString
 	if err := scanner.Scan(
-		&record.ID, &record.Project, &specJSON, &digestsJSON, &record.Status,
+		&record.ID, &record.Project, &specJSON, &digestsJSON, &secretVersionsJSON, &record.Status,
 		&record.CreatedAt, &finishedAt, &deploymentErr,
 	); err != nil {
 		return nil, err
@@ -534,6 +543,12 @@ func scanDeployment(scanner interface{ Scan(...any) error }) (*Deployment, error
 	record.ImageDigests = map[string]string{}
 	if digestsJSON.Valid {
 		if err := json.Unmarshal([]byte(digestsJSON.String), &record.ImageDigests); err != nil {
+			return nil, err
+		}
+	}
+	record.SecretVersions = map[string]string{}
+	if secretVersionsJSON.Valid {
+		if err := json.Unmarshal([]byte(secretVersionsJSON.String), &record.SecretVersions); err != nil {
 			return nil, err
 		}
 	}
@@ -548,7 +563,7 @@ func scanDeployment(scanner interface{ Scan(...any) error }) (*Deployment, error
 
 func (s *Store) GetDeployment(id string) (*Deployment, error) {
 	row := s.db.QueryRow(
-		`SELECT id, project, spec_json, image_digests_json, status, created_at, finished_at, error
+		`SELECT id, project, spec_json, image_digests_json, secret_versions_json, status, created_at, finished_at, error
 		 FROM deployments WHERE id = ?`, id,
 	)
 	record, err := scanDeployment(row)
@@ -560,7 +575,7 @@ func (s *Store) GetDeployment(id string) (*Deployment, error) {
 
 func (s *Store) LatestDeployment(project string) (*Deployment, error) {
 	row := s.db.QueryRow(
-		`SELECT id, project, spec_json, image_digests_json, status, created_at, finished_at, error
+		`SELECT id, project, spec_json, image_digests_json, secret_versions_json, status, created_at, finished_at, error
 		 FROM deployments
 		 WHERE project = ?
 		 ORDER BY created_at DESC, rowid DESC LIMIT 1`, project,
@@ -574,7 +589,7 @@ func (s *Store) LatestDeployment(project string) (*Deployment, error) {
 
 func (s *Store) LatestSucceededDeployment(project string) (*Deployment, error) {
 	row := s.db.QueryRow(
-		`SELECT id, project, spec_json, image_digests_json, status, created_at, finished_at, error
+		`SELECT id, project, spec_json, image_digests_json, secret_versions_json, status, created_at, finished_at, error
 		 FROM deployments
 		 WHERE project = ? AND status = 'succeeded'
 		 ORDER BY created_at DESC, rowid DESC LIMIT 1`, project,
@@ -588,7 +603,7 @@ func (s *Store) LatestSucceededDeployment(project string) (*Deployment, error) {
 
 func (s *Store) ListDeployments(project string) ([]Deployment, error) {
 	rows, err := s.db.Query(
-		`SELECT id, project, spec_json, image_digests_json, status, created_at, finished_at, error
+		`SELECT id, project, spec_json, image_digests_json, secret_versions_json, status, created_at, finished_at, error
 		 FROM deployments WHERE project = ?
 		 ORDER BY created_at DESC, rowid DESC`, project,
 	)
@@ -627,6 +642,19 @@ func (s *Store) SetDeploymentDigests(id string, digests map[string]string) error
 		return err
 	}
 	_, err = s.db.Exec("UPDATE deployments SET image_digests_json = ? WHERE id = ?", string(data), id)
+	return err
+}
+
+// SetDeploymentSecretVersions records the secret versions a deployment used.
+func (s *Store) SetDeploymentSecretVersions(id string, versions map[string]string) error {
+	if versions == nil {
+		versions = map[string]string{}
+	}
+	data, err := json.Marshal(versions)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec("UPDATE deployments SET secret_versions_json = ? WHERE id = ?", string(data), id)
 	return err
 }
 

@@ -12,6 +12,7 @@ import (
 	"github.com/pxmr/hardvoxel/internal/config"
 	"github.com/pxmr/hardvoxel/internal/ingress"
 	"github.com/pxmr/hardvoxel/internal/runtime"
+	"github.com/pxmr/hardvoxel/internal/secrets"
 	"github.com/pxmr/hardvoxel/internal/state"
 )
 
@@ -587,7 +588,7 @@ func TestRecoverRemovesSecretCopiesFromFailedContainers(t *testing.T) {
 		t.Fatal(err)
 	}
 	name := runtime.ContainerName("my-app", "web", deployment.ID)
-	if _, err := deployer.prepareSecretMounts("my-app", spec.Services["web"], name); err != nil {
+	if _, err := deployer.prepareSecretMounts("my-app", spec.Services["web"], name, nil); err != nil {
 		t.Fatal(err)
 	}
 	copyDir := filepath.Join(runRoot, name)
@@ -609,6 +610,70 @@ func TestRecoverRemovesSecretCopiesFromFailedContainers(t *testing.T) {
 	}
 }
 
+func TestDeployPinsSecretVersions(t *testing.T) {
+	runtimeClient := &fakeRuntime{containers: map[string][]runtime.ContainerInfo{}}
+	deployer, store, secretRoot, runRoot := newTestDeployerWithRoots(t, runtimeClient, nil,
+		func(context.Context, runtime.Interface, string, config.Service, string) error { return nil })
+	secretStore := secrets.NewStore(secretRoot)
+	if _, err := secretStore.Set("my-app", "db_password", "old"); err != nil {
+		t.Fatal(err)
+	}
+	spec := withSecret(specFor("my-app", "app.example.com"))
+
+	first, err := store.ApplyProject("my-app", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := deployer.Deploy(context.Background(), "my-app", spec, first.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	firstRecord, _ := store.GetDeployment(first.ID)
+	firstVersion := firstRecord.SecretVersions["db_password"]
+	if firstVersion == "" {
+		t.Fatal("first deployment did not record secret version")
+	}
+	firstCopy := filepath.Join(runRoot, runtime.ContainerName("my-app", "web", first.ID), "db_password")
+	if data, err := os.ReadFile(firstCopy); err != nil || string(data) != "old" {
+		t.Fatalf("first copy = %q, err = %v", data, err)
+	}
+
+	if _, err := secretStore.Set("my-app", "db_password", "new"); err != nil {
+		t.Fatal(err)
+	}
+	second, err := store.ApplyProject("my-app", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := deployer.Deploy(context.Background(), "my-app", spec, second.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	secondRecord, _ := store.GetDeployment(second.ID)
+	secondVersion := secondRecord.SecretVersions["db_password"]
+	if secondVersion == "" || secondVersion == firstVersion {
+		t.Fatalf("second version = %q", secondVersion)
+	}
+
+	third, err := store.ApplyProject("my-app", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := deployer.DeployWithSecretVersions(context.Background(), "my-app", spec, third.ID, nil,
+		map[string]string{"db_password": firstVersion}); err != nil {
+		t.Fatal(err)
+	}
+	thirdRecord, _ := store.GetDeployment(third.ID)
+	if thirdRecord.SecretVersions["db_password"] != firstVersion {
+		t.Fatalf("third versions = %#v", thirdRecord.SecretVersions)
+	}
+	thirdCopy := filepath.Join(runRoot, runtime.ContainerName("my-app", "web", third.ID), "db_password")
+	if data, err := os.ReadFile(thirdCopy); err != nil || string(data) != "old" {
+		t.Fatalf("pinned copy = %q, err = %v", data, err)
+	}
+	if current, err := secretStore.Read("my-app", "db_password"); err != nil || current != "new" {
+		t.Fatalf("current secret = %q, err = %v", current, err)
+	}
+}
+
 func TestSecretCopyPermissions(t *testing.T) {
 	root := t.TempDir()
 	secretRoot := filepath.Join(root, "secrets")
@@ -621,7 +686,7 @@ func TestSecretCopyPermissions(t *testing.T) {
 	}
 	service := config.Service{Secrets: []string{"db_password"}}
 	deployer := &Deployer{secretRoot: secretRoot, secretRunRoot: runRoot}
-	mounts, err := deployer.prepareSecretMounts("my-app", service, "container")
+	mounts, err := deployer.prepareSecretMounts("my-app", service, "container", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -126,7 +126,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // deployAsync runs a deployment without blocking the request. A panic is
 // contained so a bad deploy cannot take down the daemon.
-func (h *Handler) deployAsync(project string, spec config.Config, deploymentID string, images map[string]string) {
+func (h *Handler) deployAsync(project string, spec config.Config, deploymentID string, images map[string]string, secretVersions map[string]string) {
 	go func() {
 		defer func() {
 			if value := recover(); value != nil {
@@ -138,7 +138,7 @@ func (h *Handler) deployAsync(project string, spec config.Config, deploymentID s
 				}
 			}
 		}()
-		if err := h.Deployer.Deploy(context.Background(), project, spec, deploymentID, images); err != nil {
+		if err := h.Deployer.DeployWithSecretVersions(context.Background(), project, spec, deploymentID, images, secretVersions); err != nil {
 			h.Logger.Error("deployment failed", "deployment", deploymentID, "error", err)
 		}
 	}()
@@ -246,7 +246,7 @@ func (h *Handler) handleAPI(w http.ResponseWriter, r *http.Request, parts []stri
 			return nil
 		}
 		h.audit(stringPtr(token.Name), "deployment.apply", stringPtr(project), &deployment.ID)
-		h.deployAsync(project, spec, deployment.ID, nil)
+		h.deployAsync(project, spec, deployment.ID, nil, nil)
 		writeJSON(w, http.StatusAccepted, map[string]any{
 			"deployment_id": deployment.ID,
 			"project":       project,
@@ -362,7 +362,7 @@ func (h *Handler) handleAPI(w http.ResponseWriter, r *http.Request, parts []stri
 				return err
 			}
 			h.audit(stringPtr(token.Name), "deployment.rollback", stringPtr(project), stringPtr(deployment.ID+" <- "+body.DeploymentID))
-			h.deployAsync(project, target.Spec, deployment.ID, target.ImageDigests)
+			h.deployAsync(project, target.Spec, deployment.ID, target.ImageDigests, target.SecretVersions)
 			writeJSON(w, http.StatusAccepted, map[string]any{
 				"deployment_id": deployment.ID,
 				"project":       project,
@@ -452,7 +452,7 @@ func (h *Handler) handleAPI(w http.ResponseWriter, r *http.Request, parts []stri
 		if err != nil {
 			return err
 		}
-		h.deployAsync(result.Preview.Name, result.Spec, result.Deployment.ID, result.Images)
+		h.deployAsync(result.Preview.Name, result.Spec, result.Deployment.ID, result.Images, nil)
 		h.audit(stringPtr(token.Name), "preview.create", stringPtr(project), stringPtr(result.Preview.Name))
 		writeJSON(w, http.StatusAccepted, map[string]any{
 			"preview":              result.Preview.Name,
@@ -805,7 +805,7 @@ func (h *Handler) handleAdmin(w http.ResponseWriter, r *http.Request, parts []st
 			if err != nil {
 				return err
 			}
-			h.deployAsync(project, current.Spec, deployment.ID, current.ImageDigests)
+			h.deployAsync(project, current.Spec, deployment.ID, current.ImageDigests, nil)
 			result["restarted"] = true
 			result["deployment_id"] = deployment.ID
 			detail = "restart:" + deployment.ID

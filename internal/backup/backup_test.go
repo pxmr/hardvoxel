@@ -49,6 +49,10 @@ func TestEncryptedBackupRoundTrip(t *testing.T) {
 	if err := CreateEncrypted(context.Background(), statePath, secretsPath, archivePath, "correct horse"); err != nil {
 		t.Fatal(err)
 	}
+	version, err := secrets.NewStore(secretsPath).Version("my-app", "db_password")
+	if err != nil {
+		t.Fatal(err)
+	}
 	data, err := os.ReadFile(archivePath)
 	if err != nil {
 		t.Fatal(err)
@@ -81,6 +85,10 @@ func TestEncryptedBackupRoundTrip(t *testing.T) {
 	value, err := secrets.NewStore(restoredSecrets).Read("my-app", "db_password")
 	if err != nil || value != "s3cret" {
 		t.Fatalf("secret = %q, err = %v", value, err)
+	}
+	oldValue, err := secrets.NewStore(restoredSecrets).ReadVersion("my-app", "db_password", version)
+	if err != nil || oldValue != "s3cret" {
+		t.Fatalf("secret version = %q, err = %v", oldValue, err)
 	}
 
 	if err := RestoreEncrypted(archivePath, restoredState, restoredSecrets, "correct horse", false); err == nil {

@@ -292,9 +292,10 @@ This lets a non-root container read its own secret without exposing the master f
 ### Rotation and rollback
 
 - `secret set` replaces the value atomically; `secret rotate` requires an existing secret and updates it atomically.
-- Existing containers keep the old value until they are redeployed; `secret rotate --restart` starts a new deployment from the current snapshot.
-- V1 has no secret versioning. Rollback restores the container spec and secret references, and
-  resolves the current values. This is documented, Kubernetes-style behavior.
+- Secret values are content-addressed (`sha256`) under `<secrets>/<project>/.versions/<name>/<digest>`; current values stay at `<secrets>/<project>/<name>`.
+- Successful deployments record the secret versions they used; rollback and rollback-style redeploys restore those exact versions when recorded, falling back to current values for older snapshots.
+- Removing a secret removes its versions.
+- Existing containers keep the old value until they are redeployed; `secret rotate --restart` starts a new deployment from the current snapshot with the new value.
 
 ### Encryption at rest
 
@@ -303,8 +304,9 @@ This lets a non-root container read its own secret without exposing the master f
 - Do not add app-level encryption with a key on the same disk. It is not a boundary against root.
 - `hardvoxel backup --state <db> --to <file>` writes a plain SQLite backup.
 - `hardvoxel backup --state <db> --to <file> --include-secrets --secrets <dir>` writes an
-  authenticated encrypted archive (AES-256-GCM, PBKDF2-HMAC-SHA256, chunked). It warns that secrets
-  are included and never writes an unencrypted archive to `--to`.
+  authenticated encrypted archive (AES-256-GCM, PBKDF2-HMAC-SHA256, chunked) containing SQLite
+  state, current secrets, immutable secret versions, and a manifest. It warns that secrets are
+  included and never writes an unencrypted archive to `--to`.
 - `hardvoxel restore --from <archive> --state <db> --secrets <dir> --yes` verifies and restores the
   archive; a passphrase file or hidden prompt supplies the key.
 
@@ -384,8 +386,8 @@ named volumes with the source project, so avoid destructive preview writes unles
 
 ## Deployments and rollback
 
-Every new apply creates an immutable deployment: the spec, image digests, non-secret environment,
-secret names, routes, resources, health checks, and result. An unchanged apply returns the current
+Every new apply creates an immutable deployment: the spec, image digests, secret versions, non-secret
+environment, routes, resources, health checks, and result. An unchanged apply returns the current
 deployment without creating a new one.
 
 `rollback` creates a new deployment from an older snapshot and makes it current. The next changed
@@ -627,7 +629,6 @@ replace the node proxy. Shared storage across machines is not promised.
 
 - Whether v1 ships a shell installer, distro packages, or both.
 - Whether the daemon API is a documented, stable contract in v1 or private to the CLI.
-- Secret versioning for exact rollback reproduction.
 - How much of the existing `hardvoxel.json` schema survives the move to daemon-managed state.
 - Rootless runtime support. Rootful Docker is the v1 assumption.
 - Rate-limit and audit-retention policy.

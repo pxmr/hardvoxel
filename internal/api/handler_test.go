@@ -455,7 +455,7 @@ func TestDeployAsyncRecoversPanic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler.deployAsync("my-app", spec, deployment.ID, nil)
+	handler.deployAsync("my-app", spec, deployment.ID, nil, nil)
 
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
@@ -636,6 +636,72 @@ func TestAdminTokensDoNotLeakPlaintextAndRevocation(t *testing.T) {
 	}
 	if status, _ := request(t, http.MethodGet, server.api.URL+"/v1/projects", nil, expired.Plaintext); status != http.StatusUnauthorized {
 		t.Fatalf("expired token status = %d", status)
+	}
+}
+
+func TestRollbackRestoresSecretVersions(t *testing.T) {
+	server := newTestServer(t)
+	token := createToken(t, server, []string{"deploy", "read"})
+	if status, _ := request(t, http.MethodPut, server.admin.URL+"/v1/admin/secrets/my-app/db_password",
+		map[string]string{"value": "old"}, ""); status != http.StatusOK {
+		t.Fatalf("set status = %d", status)
+	}
+	spec := map[string]any{
+		"version": 1, "project": "my-app",
+		"services": map[string]any{"web": map[string]any{
+			"image": "nginx", "domain": "app.example.com", "port": 80, "secrets": []string{"db_password"},
+		}},
+	}
+	apply := func(path string) string {
+		t.Helper()
+		status, data := request(t, http.MethodPost, server.api.URL+path, spec, token)
+		if status != http.StatusAccepted {
+			t.Fatalf("apply %s status = %d: %s", path, status, data)
+		}
+		var result struct {
+			DeploymentID string `json:"deployment_id"`
+		}
+		_ = json.Unmarshal(data, &result)
+		waitDeployment(t, server, result.DeploymentID, token)
+		return result.DeploymentID
+	}
+	first := apply("/v1/projects/my-app/apply")
+	firstRecord, _ := server.state.GetDeployment(first)
+	firstVersion := firstRecord.SecretVersions["db_password"]
+	if firstVersion == "" {
+		t.Fatal("first deployment has no secret version")
+	}
+	if status, _ := request(t, http.MethodPut, server.admin.URL+"/v1/admin/secrets/my-app/db_password",
+		map[string]string{"value": "new"}, ""); status != http.StatusOK {
+		t.Fatalf("rotate secret status = %d", status)
+	}
+	second := apply("/v1/projects/my-app/apply?force=1")
+	secondRecord, _ := server.state.GetDeployment(second)
+	if secondRecord.SecretVersions["db_password"] == firstVersion {
+		t.Fatal("second deployment should record new secret version")
+	}
+
+	status, data := request(t, http.MethodPost, server.api.URL+"/v1/projects/my-app/rollback",
+		map[string]any{"deployment_id": first}, token)
+	if status != http.StatusAccepted {
+		t.Fatalf("rollback status = %d: %s", status, data)
+	}
+	var rolled struct {
+		DeploymentID string `json:"deployment_id"`
+	}
+	_ = json.Unmarshal(data, &rolled)
+	waitDeployment(t, server, rolled.DeploymentID, token)
+	rolledRecord, _ := server.state.GetDeployment(rolled.DeploymentID)
+	if rolledRecord.SecretVersions["db_password"] != firstVersion {
+		t.Fatalf("rolled versions = %#v", rolledRecord.SecretVersions)
+	}
+	copyPath := filepath.Join(server.dir, "run", runtime.ContainerName("my-app", "web", rolled.DeploymentID), "db_password")
+	if value, err := os.ReadFile(copyPath); err != nil || string(value) != "old" {
+		t.Fatalf("rolled secret copy = %q, err = %v", value, err)
+	}
+	current, err := os.ReadFile(filepath.Join(server.dir, "secrets", "my-app", "db_password"))
+	if err != nil || string(current) != "new" {
+		t.Fatalf("current secret = %q, err = %v", current, err)
 	}
 }
 

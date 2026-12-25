@@ -19,6 +19,7 @@ import (
 	"github.com/pxmr/hardvoxel/internal/decision"
 	"github.com/pxmr/hardvoxel/internal/ingress"
 	"github.com/pxmr/hardvoxel/internal/runtime"
+	"github.com/pxmr/hardvoxel/internal/secrets"
 	"github.com/pxmr/hardvoxel/internal/state"
 )
 
@@ -55,6 +56,7 @@ type Deployer struct {
 	ingress       Ingress
 	secretRoot    string
 	secretRunRoot string
+	secrets       *secrets.Store
 	health        HealthCheck
 	keep          int
 	maxAgeDays    int
@@ -96,6 +98,7 @@ func New(options Options) (*Deployer, error) {
 		ingress:       options.Ingress,
 		secretRoot:    options.SecretRoot,
 		secretRunRoot: options.SecretRunRoot,
+		secrets:       secrets.NewStore(options.SecretRoot),
 		health:        options.HealthCheck,
 		keep:          options.RetentionKeep,
 		maxAgeDays:    options.RetentionDays,
@@ -135,8 +138,14 @@ func (d *Deployer) busy() bool {
 	return d.active > 0
 }
 
-// Deploy applies a spec and records the deployment result.
+// Deploy applies a spec and records the deployment result using current secret versions.
 func (d *Deployer) Deploy(ctx context.Context, project string, spec config.Config, deploymentID string, images map[string]string) error {
+	return d.DeployWithSecretVersions(ctx, project, spec, deploymentID, images, nil)
+}
+
+// DeployWithSecretVersions applies a spec and optionally pins secret versions
+// from a previous deployment snapshot.
+func (d *Deployer) DeployWithSecretVersions(ctx context.Context, project string, spec config.Config, deploymentID string, images map[string]string, secretVersions map[string]string) error {
 	lock := d.lock(project)
 	lock.Lock()
 	defer lock.Unlock()
@@ -175,10 +184,18 @@ func (d *Deployer) Deploy(ctx context.Context, project string, spec config.Confi
 		return deployErr
 	}
 
+	secretValues, usedVersions, err := d.resolveSecrets(project, spec, secretVersions)
+	if err != nil {
+		return fail(err)
+	}
+	if err := d.state.SetDeploymentSecretVersions(deploymentID, usedVersions); err != nil {
+		return fail(err)
+	}
+
 	if err := d.runtime.EnsureNetwork(ctx, project); err != nil {
 		return fail(err)
 	}
-	existing, err := d.runtime.ListContainers(ctx, project)
+	existing, err = d.runtime.ListContainers(ctx, project)
 	if err != nil {
 		return fail(err)
 	}
@@ -226,11 +243,11 @@ func (d *Deployer) Deploy(ctx context.Context, project string, spec config.Confi
 
 		name := runtime.ContainerName(project, serviceName, deploymentID)
 		currentName = name
-		mounts, err := d.prepareSecretMounts(project, service, name)
+		mounts, err := d.prepareSecretMounts(project, service, name, secretValues)
 		if err != nil {
 			return fail(err)
 		}
-		secretEnv, err := d.readEnvSecrets(project, service)
+		secretEnv, err := d.readEnvSecrets(project, service, secretValues)
 		if err != nil {
 			return fail(err)
 		}
@@ -335,19 +352,33 @@ func (d *Deployer) prune(project string) {
 	}
 }
 
-func (d *Deployer) prepareSecretMounts(project string, service config.Service, containerName string) ([]runtime.Mount, error) {
+func (d *Deployer) prepareSecretMounts(project string, service config.Service, containerName string, secretValues map[string]string) ([]runtime.Mount, error) {
 	mounts := make([]runtime.Mount, 0, len(service.Secrets))
 	for _, secret := range service.Secrets {
-		source := filepath.Join(d.secretRoot, project, secret)
-		info, err := os.Stat(source)
-		if err != nil {
-			if os.IsNotExist(err) {
+		var value string
+		if secretValues != nil {
+			loaded, ok := secretValues[secret]
+			if !ok {
 				return nil, fmt.Errorf("secret %q was not found for project %q", secret, project)
 			}
-			return nil, err
-		}
-		if !info.Mode().IsRegular() {
-			return nil, fmt.Errorf("secret %q is not a file", secret)
+			value = loaded
+		} else {
+			source := filepath.Join(d.secretRoot, project, secret)
+			info, err := os.Stat(source)
+			if err != nil {
+				if os.IsNotExist(err) {
+					return nil, fmt.Errorf("secret %q was not found for project %q", secret, project)
+				}
+				return nil, err
+			}
+			if !info.Mode().IsRegular() {
+				return nil, fmt.Errorf("secret %q is not a file", secret)
+			}
+			data, err := os.ReadFile(source)
+			if err != nil {
+				return nil, err
+			}
+			value = string(data)
 		}
 
 		directory := filepath.Join(d.secretRunRoot, containerName)
@@ -355,11 +386,7 @@ func (d *Deployer) prepareSecretMounts(project string, service config.Service, c
 			return nil, err
 		}
 		target := filepath.Join(directory, secret)
-		data, err := os.ReadFile(source)
-		if err != nil {
-			return nil, err
-		}
-		if err := os.WriteFile(target, data, 0o400); err != nil {
+		if err := os.WriteFile(target, []byte(value), 0o400); err != nil {
 			return nil, err
 		}
 		if err := os.Chmod(target, 0o400); err != nil {
@@ -375,9 +402,17 @@ func (d *Deployer) prepareSecretMounts(project string, service config.Service, c
 	return mounts, nil
 }
 
-func (d *Deployer) readEnvSecrets(project string, service config.Service) (map[string]string, error) {
+func (d *Deployer) readEnvSecrets(project string, service config.Service, secretValues map[string]string) (map[string]string, error) {
 	env := map[string]string{}
 	for key, secret := range service.EnvFromSecret {
+		if secretValues != nil {
+			value, ok := secretValues[secret]
+			if !ok {
+				return nil, fmt.Errorf("secret %q was not found for project %q", secret, project)
+			}
+			env[key] = value
+			continue
+		}
 		path := filepath.Join(d.secretRoot, project, secret)
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -389,6 +424,46 @@ func (d *Deployer) readEnvSecrets(project string, service config.Service) (map[s
 		env[key] = string(data)
 	}
 	return env, nil
+}
+
+func (d *Deployer) resolveSecrets(project string, spec config.Config, requested map[string]string) (map[string]string, map[string]string, error) {
+	names := map[string]bool{}
+	for _, service := range spec.Services {
+		for _, secret := range service.Secrets {
+			names[secret] = true
+		}
+		for _, secret := range service.EnvFromSecret {
+			names[secret] = true
+		}
+	}
+	values := map[string]string{}
+	versions := map[string]string{}
+	if len(names) == 0 {
+		return values, versions, nil
+	}
+	if d.secrets == nil {
+		return nil, nil, errors.New("secret store is not configured")
+	}
+	for name := range names {
+		version := ""
+		if requested != nil {
+			version = requested[name]
+		}
+		if version == "" {
+			ensured, err := d.secrets.Version(project, name)
+			if err != nil {
+				return nil, nil, err
+			}
+			version = ensured
+		}
+		value, err := d.secrets.ReadVersion(project, name, version)
+		if err != nil {
+			return nil, nil, err
+		}
+		values[name] = value
+		versions[name] = version
+	}
+	return values, versions, nil
 }
 
 func (d *Deployer) cleanupSecretCopies(name string) {
