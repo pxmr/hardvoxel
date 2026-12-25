@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/pxmr/hardvoxel/internal/localnode"
 	"github.com/pxmr/hardvoxel/internal/runtime"
 )
 
@@ -261,6 +262,141 @@ func TestLocalTargetAdminAndSecret(t *testing.T) {
 	}
 	if !strings.Contains(out, "no secrets for my-app") {
 		t.Fatalf("secret list output = %q", out)
+	}
+}
+
+func TestLocalTargetStopDeploymentsRollbackAndLogs(t *testing.T) {
+	configPath := writeLocalConfig(t, `{
+	  "project": "my-app",
+	  "services": {"web": {"image": "nginx:1.27-alpine", "ports": ["8080:80"]}}
+	}`)
+	logScript := filepath.Join(t.TempDir(), "fake-docker")
+	if err := os.WriteFile(logScript, []byte("#!/bin/sh\necho 'log line'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HARDVOXEL_CONFIG", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("HARDVOXEL_URL", "")
+	t.Setenv("HARDVOXEL_TOKEN", "")
+	t.Setenv("HARDVOXEL_DOCKER", logScript)
+	docker := newLocalDocker()
+
+	if _, err := runCLIWithRunner(t, docker, "up", "--config", configPath); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runCLIWithRunner(t, docker, "deployments", "my-app", "--config", configPath, "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var list struct {
+		Deployments []struct {
+			ID string `json:"id"`
+		} `json:"deployments"`
+	}
+	if err := json.Unmarshal([]byte(out), &list); err != nil || len(list.Deployments) == 0 {
+		t.Fatalf("deployments output = %q, error = %v", out, err)
+	}
+	id := list.Deployments[0].ID
+
+	out, err = runCLIWithRunner(t, docker, "logs", "web", "--project", "my-app", "--config", configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "log line") {
+		t.Fatalf("logs output = %q", out)
+	}
+	out, err = runCLIWithRunner(t, docker, "stop", "my-app", "--config", configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "Stopped my-app") {
+		t.Fatalf("stop output = %q", out)
+	}
+	out, err = runCLIWithRunner(t, docker, "rollback", id, "--project", "my-app", "--config", configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "Rolled back my-app") {
+		t.Fatalf("rollback output = %q", out)
+	}
+	if _, err := runCLIWithRunner(t, docker, "down", "my-app", "--config", configPath); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestServerTargetRejectsBindMounts(t *testing.T) {
+	configPath := writeLocalConfig(t, `{
+	  "project": "my-app",
+	  "services": {"web": {"image": "nginx", "domain": "app.example.com", "port": 80, "volumes": ["./data:/data"]}}
+	}`)
+	t.Setenv("HARDVOXEL_CONFIG", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("HARDVOXEL_URL", "https://deploy.example.com")
+	t.Setenv("HARDVOXEL_TOKEN", "hv_test")
+	if _, err := runCLI(t, "up", "--config", configPath); err == nil || !strings.Contains(err.Error(), "bind mounts require a local target") {
+		t.Fatalf("bind mount error = %v", err)
+	}
+}
+
+func TestLocalTargetLockRejectsConcurrentCommand(t *testing.T) {
+	configPath := writeLocalConfig(t, `{"project":"my-app","services":{"web":{"image":"nginx"}}}`)
+	t.Setenv("HARDVOXEL_CONFIG", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("HARDVOXEL_URL", "")
+	t.Setenv("HARDVOXEL_TOKEN", "")
+	node, err := localnode.Start(filepath.Dir(configPath), "test", runtime.New("docker"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer node.Close()
+	if _, err := runCLIWithRunner(t, newLocalDocker(), "status", "my-app", "--config", configPath); err == nil ||
+		!strings.Contains(err.Error(), "another local Hardvoxel command") {
+		t.Fatalf("concurrent command error = %v", err)
+	}
+}
+
+func TestServerCommandAndResolution(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	t.Setenv("HARDVOXEL_CONFIG", configPath)
+	t.Setenv("HARDVOXEL_URL", "")
+	t.Setenv("HARDVOXEL_TOKEN", "")
+	if err := WriteClientConfig(ClientConfig{
+		Default: "prod",
+		Servers: map[string]Server{"prod": {URL: "https://deploy.example.com", Token: "tok"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runCLI(t, "server", "list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "* prod") || !strings.Contains(out, " local") {
+		t.Fatalf("server list = %q", out)
+	}
+	out, err = runCLI(t, "server", "list", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, `"local"`) || !strings.Contains(out, `"prod"`) {
+		t.Fatalf("server list json = %q", out)
+	}
+	if _, err := runCLI(t, "server", "use", "local"); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := ReadClientConfig()
+	if err != nil || saved.Default != "local" {
+		t.Fatalf("saved = %#v, err = %v", saved, err)
+	}
+	server, err := ResolveServer(saved, "")
+	if err != nil || !server.Local {
+		t.Fatalf("resolved = %#v, err = %v", server, err)
+	}
+	if _, err := runCLI(t, "server", "remove", "prod"); err != nil {
+		t.Fatal(err)
+	}
+	saved, _ = ReadClientConfig()
+	if len(saved.Servers) != 0 {
+		t.Fatalf("servers = %#v", saved.Servers)
+	}
+	if _, err := ResolveServer(saved, "missing"); err == nil {
+		t.Fatal("unknown server should fail")
 	}
 }
 

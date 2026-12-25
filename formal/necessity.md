@@ -163,6 +163,8 @@ Previously documented counterexamples:
   tests).
 - Added local admin/secret parity, a project-local state lock, and removed the
   remaining pre-Go installer migration.
+- Added local stop/rollback/deployments/logs tests, capability rejection tests,
+  concurrent-command lock coverage, and server/context switching tests.
 - Exposed `--retention-keep` and `--retention-days` on the daemon with flag
   validation tests and daemon `New`/`Close` lifecycle coverage.
 - Added CLI remote command tests (`up`, `status`, `deployments`, `logs`, `down`,

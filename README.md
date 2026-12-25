@@ -63,7 +63,7 @@ The local target runs the same deploy engine, SQLite state, health gate, history
 commands as the daemon, with state under `.hardvoxel/`, direct Docker/Podman access, and no
 Caddy/TLS. Local configs may use explicit `ports` and bind mounts; daemon configs require `domain` +
 `port` for HTTP services and named volumes. `hardvoxel login` switches to a server; `hardvoxel server
-use local` switches back.
+use local` switches back. Delete `.hardvoxel/` to reset local deployments.
 
 ## Server install (v0.1.0)
 

@@ -73,7 +73,8 @@ If the spec is unchanged and the current deployment succeeded, up returns withou
 With no configured server (or after \`hardvoxel server use local\`), the CLI runs an embedded
 local node. It uses the same deploy engine, SQLite state, history, secrets, and admin commands as
 the daemon, stores state under \`.hardvoxel/\`, and drives Docker or Podman directly without Caddy,
-TLS, or API auth. Local configs may use \`ports\` and bind mounts.
+TLS, or API auth. Local configs may use \`ports\` and bind mounts. Delete \`.hardvoxel/\` to reset
+local state.
 
 ## Commands
 
