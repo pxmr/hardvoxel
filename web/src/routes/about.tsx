@@ -206,7 +206,7 @@ function AboutPage() {
               </li>
               <li className="border-b border-border pb-5">
                 <span className="font-medium text-foreground">Next.</span> V1.x improvements such as
-                hardvoxel init and JSON status.
+                hardvoxel init and preview deployments.
               </li>
               <li>
                 <span className="font-medium text-foreground">Later.</span> Multi-server capacity

@@ -378,16 +378,17 @@ override mode.
 Snapshots do not include volumes, database contents, migrations, external services, or secret
 values. Those remain the operator's responsibility.
 
-Retention: keep the last 10 deployments or 30 days, whichever is longer. Rollback deploys the
-snapshot's recorded repository digests when they are available, so a moved tag does not silently
-change the rollback image. If only an image ID was recorded, rollback falls back to the tag.
+Retention defaults to keeping the last 10 deployments or 30 days, whichever retains more; tune it
+with `--retention-keep` and `--retention-days`. Rollback deploys the snapshot's recorded repository
+digests when they are available, so a moved tag does not silently change the rollback image. If only
+an image ID was recorded, rollback falls back to the tag.
 
 Stateless services use rolling replacement: the new container must be healthy before the route
 switches and the old container is removed. Services with volumes default to `recreate`: the old
 container is stopped first and restarted if the new one fails.
 
-V1 switches Caddy routes atomically, stops the old container with a 10-second drain timeout, then
-removes it. In-flight requests finish before removal.
+V1 switches Caddy routes atomically, then stops the old container with a 10-second timeout and
+removes it. Requests still running when the timeout expires may be interrupted.
 
 ## Process model
 
@@ -408,7 +409,8 @@ removes it. In-flight requests finish before removal.
 - The daemon does not rewrite a Caddyfile and reload by signal.
 - If the daemon crashes, Caddy keeps serving the last config and containers keep running.
 - If Caddy crashes, systemd restarts it and it resumes the last autosaved config.
-- On boot and periodically, the daemon reconciles app routes from the running containers.
+- On boot and periodically, the daemon reconciles app routes from the running containers (30s by
+  default; configurable with `--reconcile-interval`).
 
 Caddy is a separate process, not a library inside the daemon. Ingress should not depend on the
 daemon's lifetime.
@@ -429,8 +431,8 @@ The pure decision layer is tested without IO. The imperative shell is tested at 
   internal Caddy profile, deploys an app with a secret, upgrades, verifies failed-upgrade rollback,
   and uninstalls.
 
-These tests use fake DNS and a local CA, not public DNS or Let's Encrypt. A fresh VPS test is still
-required for kernel, firewall, disk, and public CA behavior.
+These automated tests use fake DNS and a local CA, not public DNS or Let's Encrypt. Fresh-server
+public-CA behavior was verified separately as part of the v0.1.0 release checks.
 
 The SSH test keeps the daemon and admin socket inside the simulated remote host. It does not mount
 the host admin socket into a container: SELinux correctly denies a container `connectto` an

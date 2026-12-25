@@ -26,7 +26,6 @@ a local daemon and an embedded Caddy ingress. The first tagged release is `v0.1.
 - [ ] Encrypted backup archive for secrets.
 - [ ] `secret rotate --restart`.
 - [ ] `hardvoxel init` to generate a starter config.
-- [ ] Machine-readable JSON output for `status`.
 - [ ] Environment management.
 - [ ] Named-volume backup and restore.
 - [ ] Access logs and metrics in the CLI.

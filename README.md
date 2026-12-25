@@ -109,8 +109,9 @@ Caddy; that restarts Caddy and briefly interrupts ingress.
 ## Daemon
 
 The daemon stores applied specs, deploys containers with a health gate, and exposes the control API.
-Caddy supervision, the HTTPS CLI, and in-place upgrades are in place; fresh-server real-domain TLS
-verification is still pending.
+Caddy supervision, the HTTPS CLI, in-place upgrades, and the alpha migration path are in place.
+`--retention-keep` and `--retention-days` tune deployment history retention; `--reconcile-interval`
+tunes periodic route reconciliation (0 disables it).
 
 ```bash
 ./dist/hardvoxel-daemon \

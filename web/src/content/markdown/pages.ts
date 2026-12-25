@@ -67,7 +67,7 @@ The publisher's identification details are on file with the host under Article 1
 ## Roadmap
 
 - Now: single-server appliance with HTTPS, TLS, secrets, rollback, and upgrades.
-- Next: v1.x improvements such as \`hardvoxel init\` and JSON status.
+- Next: v1.x improvements such as \`hardvoxel init\` and preview deployments.
 - Later: multi-server capacity pooling across machines.
 
 ## Links
