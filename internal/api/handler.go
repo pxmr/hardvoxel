@@ -42,6 +42,7 @@ type Handler struct {
 	Secrets       *secrets.Store
 	Previews      *preview.Manager
 	ControlHost   string
+	AccessLogPath string
 	Logger        *slog.Logger
 	limiter       *limiter
 	domainMu      sync.Mutex
@@ -502,6 +503,20 @@ func (h *Handler) handleAPI(w http.ResponseWriter, r *http.Request, parts []stri
 		h.audit(stringPtr(token.Name), "preview.remove", stringPtr(project), stringPtr(name))
 		writeJSON(w, http.StatusOK, map[string]any{"project": project, "preview": name, "removed": true}, nil)
 		return nil
+	}
+
+	if r.Method == http.MethodGet && len(parts) == 4 && parts[0] == "v1" && parts[1] == "projects" && parts[3] == "access-logs" {
+		if _, err := authToken("read"); err != nil {
+			return err
+		}
+		return h.handleAccessLogs(w, r, parts[2])
+	}
+
+	if r.Method == http.MethodGet && len(parts) == 4 && parts[0] == "v1" && parts[1] == "projects" && parts[3] == "metrics" {
+		if _, err := authToken("read"); err != nil {
+			return err
+		}
+		return h.handleMetrics(w, r, parts[2])
 	}
 
 	if r.Method == http.MethodGet && len(parts) == 4 && parts[0] == "v1" && parts[1] == "projects" && parts[3] == "logs" {

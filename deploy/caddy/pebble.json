@@ -11,10 +11,16 @@
               {
                 "module": "acme",
                 "ca": "https://pebble:14000/dir",
-                "trusted_roots_pem_files": ["/etc/hardvoxel/pebble-root.crt"],
+                "trusted_roots_pem_files": [
+                  "/etc/hardvoxel/pebble-root.crt"
+                ],
                 "challenges": {
-                  "http": { "alternate_port": 5002 },
-                  "tls-alpn": { "disabled": true }
+                  "http": {
+                    "alternate_port": 5002
+                  },
+                  "tls-alpn": {
+                    "disabled": true
+                  }
                 }
               }
             ]
@@ -27,13 +33,17 @@
       "https_port": 18443,
       "servers": {
         "srv0": {
-          "listen": [":18443"],
+          "listen": [
+            ":18443"
+          ],
           "routes": [
             {
               "@id": "hardvoxel-control",
               "match": [
                 {
-                  "host": ["deploy.example.com"]
+                  "host": [
+                    "deploy.example.com"
+                  ]
                 }
               ],
               "handle": [
@@ -64,7 +74,28 @@
                 }
               ]
             }
-          ]
+          ],
+          "logs": {
+            "default_logger_name": "access"
+          }
+        }
+      }
+    }
+  },
+  "logging": {
+    "logs": {
+      "access": {
+        "level": "INFO",
+        "include": [
+          "http.log.access"
+        ],
+        "writer": {
+          "output": "file",
+          "filename": "/var/lib/hardvoxel-caddy/access.log",
+          "roll": true,
+          "roll_size_mb": 50,
+          "roll_keep": 5,
+          "roll_keep_days": 30
         }
       }
     }

@@ -179,6 +179,8 @@ Previously documented counterexamples:
   chunked AES-256-GCM, tamper detection, and CLI tests.
 - Added content-addressed secret versions recorded by deployments; rollback
   pins the original secret values, while removing a secret removes its versions.
+- Added Caddy JSON access log configuration, per-project access-log API/CLI with
+  filtering/following, and container runtime metrics API/CLI.
 - Exposed `--retention-keep` and `--retention-days` on the daemon with flag
   validation tests and daemon `New`/`Close` lifecycle coverage.
 - Added CLI remote command tests (`up`, `status`, `deployments`, `logs`, `down`,

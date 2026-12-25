@@ -25,6 +25,11 @@ import (
 type fakeRuntime struct {
 	removed    []string
 	backupData []byte
+	metrics    []runtime.ContainerMetric
+}
+
+func (f *fakeRuntime) ContainerStats(context.Context, string) ([]runtime.ContainerMetric, error) {
+	return append([]runtime.ContainerMetric{}, f.metrics...), nil
 }
 
 func (f *fakeRuntime) BackupVolume(_ context.Context, _ string, w io.Writer) error {
@@ -65,11 +70,12 @@ func (f *fakeRuntime) Logs(context.Context, string, bool, int) (*exec.Cmd, error
 }
 
 type testServer struct {
-	api     *httptest.Server
-	admin   *httptest.Server
-	state   *state.Store
-	runtime *fakeRuntime
-	dir     string
+	api        *httptest.Server
+	admin      *httptest.Server
+	state      *state.Store
+	runtime    *fakeRuntime
+	dir        string
+	apiHandler *Handler
 }
 
 func newTestServer(t *testing.T) *testServer {
@@ -93,7 +99,7 @@ func newTestServer(t *testing.T) *testServer {
 	secretStore := secrets.NewStore(filepath.Join(dir, "secrets"))
 	apiHandler := New(store, "test", false, deployerClient, runtimeClient, secretStore, "deploy.example.com", nil)
 	adminHandler := New(store, "test", true, deployerClient, runtimeClient, secretStore, "deploy.example.com", nil)
-	result := &testServer{api: httptest.NewServer(apiHandler), admin: httptest.NewServer(adminHandler), state: store, runtime: runtimeClient, dir: dir}
+	result := &testServer{api: httptest.NewServer(apiHandler), admin: httptest.NewServer(adminHandler), state: store, runtime: runtimeClient, dir: dir, apiHandler: apiHandler}
 	t.Cleanup(func() { result.api.Close(); result.admin.Close() })
 	return result
 }
@@ -138,6 +144,55 @@ func createToken(t *testing.T, server *testServer, scopes []string) string {
 		t.Fatal(err)
 	}
 	return result.Token
+}
+
+func TestAccessLogsAndMetrics(t *testing.T) {
+	server := newTestServer(t)
+	token := createToken(t, server, []string{"read"})
+	host := "app.example.com"
+	port := 80
+	spec := config.Config{
+		Version: 1, Project: "my-app",
+		Services: map[string]config.Service{"web": {
+			Image: "nginx", Domain: &host, Port: &port, Restart: "unless-stopped", Strategy: "rolling",
+		}},
+	}
+	deployment, err := server.state.ApplyProject("my-app", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := server.state.SucceedDeployment(deployment.ID); err != nil {
+		t.Fatal(err)
+	}
+	logPath := filepath.Join(t.TempDir(), "access.log")
+	logData := `{"ts":1700000000,"status":200,"duration":0.125,"size":42,"request":{"host":"app.example.com","method":"GET","uri":"/","remote_ip":"203.0.113.4"}}
+{"ts":1700000001,"status":404,"duration":0.01,"size":0,"request":{"host":"other.example.com","method":"GET","uri":"/x","remote_ip":"203.0.113.5"}}
+`
+	if err := os.WriteFile(logPath, []byte(logData), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	server.apiHandler.AccessLogPath = logPath
+
+	status, data := request(t, http.MethodGet, server.api.URL+"/v1/projects/my-app/access-logs?lines=10", nil, token)
+	if status != http.StatusOK {
+		t.Fatalf("access log status = %d: %s", status, data)
+	}
+	if !strings.Contains(string(data), `"path":"/"`) || !strings.Contains(string(data), `"host":"app.example.com"`) ||
+		strings.Contains(string(data), "other.example.com") {
+		t.Fatalf("access log body = %s", data)
+	}
+
+	server.runtime.metrics = []runtime.ContainerMetric{{
+		ID: "cid", Name: "hv-my-app-web-1", Project: "my-app", Service: "web",
+		CPUPercent: "1.5%", MemoryUsage: "10MiB / 1GiB", PIDs: "3",
+	}}
+	status, data = request(t, http.MethodGet, server.api.URL+"/v1/projects/my-app/metrics", nil, token)
+	if status != http.StatusOK {
+		t.Fatalf("metrics status = %d: %s", status, data)
+	}
+	if !strings.Contains(string(data), `"service":"web"`) || !strings.Contains(string(data), `"cpu_percent":"1.5%"`) {
+		t.Fatalf("metrics body = %s", data)
+	}
 }
 
 func TestHealthIsPublic(t *testing.T) {

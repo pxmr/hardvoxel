@@ -33,6 +33,7 @@ type Options struct {
 	SecretRunRoot     string
 	CaddyAdminURL     string
 	CaddyAdminSocket  string
+	AccessLogPath     string
 	ControlHost       string
 	ReconcileInterval time.Duration
 	RetentionKeep     int
@@ -100,6 +101,9 @@ func New(options Options) (*Daemon, error) {
 	if options.ControlHost == "" {
 		options.ControlHost = readControlHost()
 	}
+	if options.AccessLogPath == "" {
+		options.AccessLogPath = "/var/lib/hardvoxel-caddy/access.log"
+	}
 	if options.RuntimeCommand == "" {
 		options.RuntimeCommand = os.Getenv("HARDVOXEL_DOCKER")
 	}
@@ -138,6 +142,7 @@ func New(options Options) (*Daemon, error) {
 	secretStore := secrets.NewStore(options.SecretRoot)
 	previewManager := preview.NewManager(store, deployerClient, secretStore)
 	apiHandler := api.New(store, options.Version, false, deployerClient, runtimeClient, secretStore, options.ControlHost, options.Logger)
+	apiHandler.AccessLogPath = options.AccessLogPath
 	adminHandler := api.New(store, options.Version, true, deployerClient, runtimeClient, secretStore, options.ControlHost, options.Logger)
 
 	return &Daemon{

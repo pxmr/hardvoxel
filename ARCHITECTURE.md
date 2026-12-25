@@ -63,7 +63,7 @@ daemon
 - Reads `hardvoxel.json`, sends the spec to the daemon, and renders deployment progress.
 - Supports `--json` for scripts. The API is the stable interface, not CLI output.
 - `hardvoxel admin ...` and `hardvoxel secret ...` can run over SSH against the local admin socket.
-- Keeps `up`, `down`, `status`, and `logs`, and adds `rollback`.
+- Keeps `up`, `down`, `status`, `logs`, `access-logs`, and `metrics`, and adds `rollback`.
 - The local development path is an embedded node with development capabilities, selected when no
   server is configured or with `hardvoxel server use local`.
 - The HTTPS CLI implements `login`, `up`, `status`, `deployments`, `logs`, `down`, `rollback`,
@@ -167,7 +167,9 @@ steps. Clients do not create containers, networks, or routes directly.
 | `DELETE` | `/v1/projects/{project}/previews/{name}` | `deploy` | Remove a preview and its containers, state, and secret copies. |
 | `POST` | `/v1/projects/{project}/stop` | `deploy` | Stop containers, keep state. |
 | `DELETE` | `/v1/projects/{project}` | `deploy` | Destroy containers and networks; volumes require local admin. |
-| `GET` | `/v1/projects/{project}/logs` | `read` | Container and proxy logs. |
+| `GET` | `/v1/projects/{project}/logs` | `read` | Container logs. |
+| `GET` | `/v1/projects/{project}/access-logs` | `read` | Filtered Caddy JSON access logs for the project's hosts. |
+| `GET` | `/v1/projects/{project}/metrics` | `read` | Project deployment summary and container resource metrics. |
 | `GET` | `/v1/health` | public | Minimal status. |
 
 - All endpoints except `/v1/health` require `Authorization: Bearer hv_...`.
@@ -416,7 +418,8 @@ removes it. Requests still running when the timeout expires may be interrupted.
 - `hardvoxel-caddy.service` runs Caddy from `/etc/hardvoxel/caddy.json` with `--resume`. The first
   boot loads the static bootstrap; later restarts resume the last autosaved config.
 - Caddy autosaves under `/var/lib/hardvoxel-caddy/caddy`; certificates and ACME state live there
-  too.
+  too. Caddy access logs are written as JSON lines to `/var/lib/hardvoxel-caddy/access.log`
+  (configurable with `--access-log` on the daemon) for `hardvoxel access-logs`.
 - Caddy runs one HTTP server with two route sets: a static control-plane route for the API hostname,
   and an app route set managed by the daemon.
 - The daemon replaces only the app route set through Caddy's config API, targeted by `@id`; it never

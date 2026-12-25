@@ -105,6 +105,8 @@ Run \`hardvoxel up --env staging\`. Commands that resolve the project from confi
 - status: show the project and latest deployment.
 - deployments: list deployment snapshots.
 - \`logs <service>\`: follow one service's logs.
+- \`access-logs [project]\`: show or follow filtered Caddy access logs.
+- \`metrics [project]\`: show deployment summary and container resource usage.
 - \`rollback <id>\`: deploy an older snapshot as the new current version.
 - \`preview <id> [--ttl]\`, \`preview list\`, \`preview rm <name>\`: temporary preview deployments.
 - stop: stop the project's containers and keep its state.
