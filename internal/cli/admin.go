@@ -322,7 +322,7 @@ func secretCommand(ctx context.Context, args []string, flags Flags, out io.Write
 	project := flags.Project
 	if project == "" {
 		cwd, _ := os.Getwd()
-		spec, err := config.Load(cwd, flags.Config, config.Options{})
+		spec, err := config.Load(cwd, flags.Config, config.Options{Capabilities: config.LocalCapabilities})
 		if err != nil {
 			return err
 		}

@@ -75,10 +75,10 @@ func TestMergeEnvSecretsWin(t *testing.T) {
 func TestComputeRoutes(t *testing.T) {
 	projects := []Project{
 		{Name: "beta", Spec: config.Config{Project: "beta", Services: map[string]config.Service{"web": service("b.test", 80)}}},
-		{Name: "alpha", Spec: config.Config{Project: "alpha", Services: map[string]config.Service{"web": service("a.test", 80)}}},
+		{Name: "app-a", Spec: config.Config{Project: "app-a", Services: map[string]config.Service{"web": service("a.test", 80)}}},
 	}
 	containers := map[string][]runtime.ContainerInfo{
-		"alpha": {{ID: "a", Created: "2026-01-01", State: running(), Config: labels("web", "good"), NetworkSettings: ports("18080")}},
+		"app-a": {{ID: "a", Created: "2026-01-01", State: running(), Config: labels("web", "good"), NetworkSettings: ports("18080")}},
 		"beta":  {{ID: "b", Created: "2026-01-01", State: running(), Config: labels("web", "good"), NetworkSettings: ports("18081")}},
 	}
 	routes, err := ComputeRoutes(projects, containers, map[string]string{"good": "succeeded"}, nil)
@@ -96,10 +96,10 @@ func TestComputeRoutes(t *testing.T) {
 
 func TestComputeRoutesSkipsUnfinishedDeployment(t *testing.T) {
 	projects := []Project{
-		{Name: "alpha", Spec: config.Config{Project: "alpha", Services: map[string]config.Service{"web": service("a.test", 80)}}},
+		{Name: "app-a", Spec: config.Config{Project: "app-a", Services: map[string]config.Service{"web": service("a.test", 80)}}},
 	}
 	containers := map[string][]runtime.ContainerInfo{
-		"alpha": {{ID: "a", Created: "2026-01-01", State: running(), Config: labels("web", "running"), NetworkSettings: ports("18080")}},
+		"app-a": {{ID: "a", Created: "2026-01-01", State: running(), Config: labels("web", "running"), NetworkSettings: ports("18080")}},
 	}
 	routes, err := ComputeRoutes(projects, containers, map[string]string{"running": "running"}, nil)
 	if err != nil {
@@ -112,10 +112,10 @@ func TestComputeRoutesSkipsUnfinishedDeployment(t *testing.T) {
 
 func TestComputeRoutesSkipsStoppedProject(t *testing.T) {
 	projects := []Project{
-		{Name: "alpha", Stopped: true, Spec: config.Config{Project: "alpha", Services: map[string]config.Service{"web": service("a.test", 80)}}},
+		{Name: "app-a", Stopped: true, Spec: config.Config{Project: "app-a", Services: map[string]config.Service{"web": service("a.test", 80)}}},
 	}
 	containers := map[string][]runtime.ContainerInfo{
-		"alpha": {{ID: "a", Created: "2026-01-01", State: running(), Config: labels("web", "good"), NetworkSettings: ports("18080")}},
+		"app-a": {{ID: "a", Created: "2026-01-01", State: running(), Config: labels("web", "good"), NetworkSettings: ports("18080")}},
 	}
 	routes, err := ComputeRoutes(projects, containers, map[string]string{"good": "succeeded"}, nil)
 	if err != nil {
@@ -128,11 +128,11 @@ func TestComputeRoutesSkipsStoppedProject(t *testing.T) {
 
 func TestComputeRoutesRejectsDuplicateDomain(t *testing.T) {
 	projects := []Project{
-		{Name: "alpha", Spec: config.Config{Project: "alpha", Services: map[string]config.Service{"web": service("same.test", 80)}}},
+		{Name: "app-a", Spec: config.Config{Project: "app-a", Services: map[string]config.Service{"web": service("same.test", 80)}}},
 		{Name: "beta", Spec: config.Config{Project: "beta", Services: map[string]config.Service{"web": service("same.test", 80)}}},
 	}
 	containers := map[string][]runtime.ContainerInfo{
-		"alpha": {{ID: "a", Created: "2026-01-01", State: running(), Config: labels("web", ""), NetworkSettings: ports("18080")}},
+		"app-a": {{ID: "a", Created: "2026-01-01", State: running(), Config: labels("web", ""), NetworkSettings: ports("18080")}},
 		"beta":  {{ID: "b", Created: "2026-01-01", State: running(), Config: labels("web", ""), NetworkSettings: ports("18081")}},
 	}
 	if _, err := ComputeRoutes(projects, containers, nil, nil); err == nil {
@@ -142,10 +142,10 @@ func TestComputeRoutesRejectsDuplicateDomain(t *testing.T) {
 
 func TestComputeRoutesOverride(t *testing.T) {
 	projects := []Project{
-		{Name: "alpha", Spec: config.Config{Project: "alpha", Services: map[string]config.Service{"web": service("a.test", 80)}}},
+		{Name: "app-a", Spec: config.Config{Project: "app-a", Services: map[string]config.Service{"web": service("a.test", 80)}}},
 	}
 	overrides := map[string]ingress.Route{
-		"alpha/web": {Host: "a.test", Upstream: "127.0.0.1:19000"},
+		"app-a/web": {Host: "a.test", Upstream: "127.0.0.1:19000"},
 	}
 	routes, err := ComputeRoutes(projects, nil, nil, overrides)
 	if err != nil {
@@ -158,15 +158,15 @@ func TestComputeRoutesOverride(t *testing.T) {
 
 func TestFindDomainConflict(t *testing.T) {
 	projects := []Project{
-		{Name: "alpha", Spec: config.Config{Project: "alpha", Services: map[string]config.Service{"web": service("same.test", 80)}}},
+		{Name: "app-a", Spec: config.Config{Project: "app-a", Services: map[string]config.Service{"web": service("same.test", 80)}}},
 		{Name: "stopped", Stopped: true, Spec: config.Config{Project: "stopped", Services: map[string]config.Service{"web": service("other.test", 80)}}},
 	}
 	spec := config.Config{Project: "new", Services: map[string]config.Service{"web": service("same.test", 80)}}
 	conflict := FindDomainConflict("new", spec, projects)
-	if conflict == nil || conflict.Domain != "same.test" || conflict.Project != "alpha" {
+	if conflict == nil || conflict.Domain != "same.test" || conflict.Project != "app-a" {
 		t.Fatalf("conflict = %#v", conflict)
 	}
-	if FindDomainConflict("alpha", spec, projects) != nil {
+	if FindDomainConflict("app-a", spec, projects) != nil {
 		t.Fatal("same project should not conflict")
 	}
 	stoppedSpec := config.Config{Project: "new", Services: map[string]config.Service{"web": service("other.test", 80)}}

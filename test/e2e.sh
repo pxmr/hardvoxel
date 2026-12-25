@@ -161,7 +161,7 @@ printf '%s\n' "$TOKEN" | cli login "http://127.0.0.1:${API_PORT}" --token-stdin 
 
 printf 's3cret\n' | cli secret set db_password --project "$PROJECT_A" --admin-socket "$RUN/admin.sock" >/dev/null
 
-cat >"$BASE/alpha.json" <<JSON
+cat >"$BASE/app-a.json" <<JSON
 {
   "version": 1,
   "project": "$PROJECT_A",
@@ -184,7 +184,7 @@ cat >"$BASE/beta.json" <<JSON
 }
 JSON
 
-cli up --config "$BASE/alpha.json" --server e2e >/dev/null
+cli up --config "$BASE/app-a.json" --server e2e >/dev/null
 assert_ok a.test
 
 CONTAINER="$("$RUNTIME" ps -q --filter "label=hardvoxel.project=$PROJECT_A" --filter label=hardvoxel.service=web | head -n 1)"
@@ -194,47 +194,34 @@ CONTAINER="$("$RUNTIME" ps -q --filter "label=hardvoxel.project=$PROJECT_A" --fi
 [[ "$("$RUNTIME" exec "$CONTAINER" printenv DB_PASSWORD)" == "s3cret" ]] ||
   die "secret environment variable was not set"
 
-# Alpha CLI containers have project/service labels but no deployment label.
-# A daemon deploy must stop/remove them and switch to the new deployment.
-LEGACY_NAME="alpha-legacy-${PROJECT_A}"
-"$RUNTIME" run -d --name "$LEGACY_NAME" \
-  --label "hardvoxel.project=${PROJECT_A}" \
-  --label "hardvoxel.service=web" \
-  nginx:1.27-alpine >/dev/null
-cli up --config "$BASE/alpha.json" --server e2e --force >/dev/null
-if "$RUNTIME" inspect "$LEGACY_NAME" >/dev/null 2>&1; then
-  die "legacy alpha container was not removed"
-fi
-assert_ok a.test
-
 cli up --config "$BASE/beta.json" --server e2e >/dev/null
 assert_ok a.test
 assert_ok b.test
 
-cli up --config "$BASE/alpha.json" --server e2e >/dev/null
+cli up --config "$BASE/app-a.json" --server e2e >/dev/null
 assert_ok b.test
 
-cat >"$BASE/alpha-bad.json" <<JSON
+cat >"$BASE/app-a-bad.json" <<JSON
 {
   "version": 1,
   "project": "$PROJECT_A",
   "services": { "web": { "image": "nginx:definitely-missing-tag", "domain": "broken.test", "port": 80 } }
 }
 JSON
-if cli up --config "$BASE/alpha-bad.json" --server e2e >/dev/null 2>&1; then
+if cli up --config "$BASE/app-a-bad.json" --server e2e >/dev/null 2>&1; then
   die "expected the bad deploy to fail"
 fi
 assert_ok a.test
 assert_ok b.test
 
-cat >"$BASE/alpha-new-domain.json" <<JSON
+cat >"$BASE/app-a-new-domain.json" <<JSON
 {
   "version": 1,
   "project": "$PROJECT_A",
   "services": { "web": { "image": "nginx:1.27-alpine", "domain": "a2.test", "port": 80 } }
 }
 JSON
-cli up --config "$BASE/alpha-new-domain.json" --server e2e >/dev/null
+cli up --config "$BASE/app-a-new-domain.json" --server e2e >/dev/null
 assert_ok a2.test
 assert_missing a.test
 
@@ -242,7 +229,7 @@ FIRST_A="$(
   cli deployments --project "$PROJECT_A" --server e2e --json |
     python3 -c 'import json,sys; print(json.load(sys.stdin)["deployments"][-1]["id"])'
 )"
-cli rollback "$FIRST_A" --config "$BASE/alpha.json" --server e2e >/dev/null
+cli rollback "$FIRST_A" --config "$BASE/app-a.json" --server e2e >/dev/null
 assert_ok a.test
 assert_missing a2.test
 assert_ok b.test

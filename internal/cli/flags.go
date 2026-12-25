@@ -13,7 +13,6 @@ type Flags struct {
 	Config        string
 	Server        string
 	JSON          bool
-	Local         bool
 	Force         bool
 	Follow        bool
 	Project       string
@@ -70,8 +69,6 @@ func ParseArgs(args []string) (Flags, []string, error) {
 			flags.Server = strings.TrimPrefix(arg, "--server=")
 		case arg == "--json":
 			flags.JSON = true
-		case arg == "--local":
-			flags.Local = true
 		case arg == "--force":
 			flags.Force = true
 		case arg == "--follow":

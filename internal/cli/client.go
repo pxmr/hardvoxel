@@ -20,10 +20,11 @@ type APIError struct {
 
 func (e *APIError) Error() string { return e.Message }
 
-// APIClient talks to the daemon over HTTPS.
+// APIClient talks to the daemon over HTTPS or an embedded local node.
 type APIClient struct {
-	Server Server
-	HTTP   *http.Client
+	Server    Server
+	HTTP      *http.Client
+	closeFunc func() error
 }
 
 // NewAPIClient creates a client for a server.
@@ -32,6 +33,16 @@ func NewAPIClient(server Server) *APIClient {
 		Server: server,
 		HTTP:   &http.Client{Timeout: 30 * time.Second},
 	}
+}
+
+// Close releases a client's local node resources, if any.
+func (c *APIClient) Close() error {
+	if c.closeFunc == nil {
+		return nil
+	}
+	closeFunc := c.closeFunc
+	c.closeFunc = nil
+	return closeFunc()
 }
 
 // Do performs a JSON request.
@@ -76,7 +87,7 @@ func (c *APIClient) Stream(ctx context.Context, path string) (io.ReadCloser, err
 		return nil, err
 	}
 	request.Header.Set("authorization", "Bearer "+c.Server.Token)
-	client := &http.Client{}
+	client := &http.Client{Transport: c.HTTP.Transport}
 	response, err := client.Do(request)
 	if err != nil {
 		return nil, err

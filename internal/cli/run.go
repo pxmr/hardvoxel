@@ -47,27 +47,24 @@ func RunWith(ctx context.Context, args []string, out, errOut io.Writer, deps Dep
 		fmt.Fprintln(out, version.Version)
 		return nil
 	}
-	if flags.Local {
-		return runLocal(ctx, commandName, rest, flags, out, errOut, deps.Exec)
-	}
 
 	switch commandName {
 	case "login":
 		return login(ctx, rest, flags, out)
 	case "up":
-		return up(ctx, flags, out)
+		return up(ctx, flags, out, deps)
 	case "status":
-		return status(ctx, rest, flags, out)
+		return status(ctx, rest, flags, out, deps)
 	case "deployments":
-		return deployments(ctx, rest, flags, out)
+		return deployments(ctx, rest, flags, out, deps)
 	case "logs":
-		return logs(ctx, rest, flags, out)
+		return logs(ctx, rest, flags, out, deps)
 	case "down":
-		return down(ctx, rest, flags, out)
+		return down(ctx, rest, flags, out, deps)
 	case "stop":
-		return stop(ctx, rest, flags, out)
+		return stop(ctx, rest, flags, out, deps)
 	case "rollback":
-		return rollback(ctx, rest, flags, out)
+		return rollback(ctx, rest, flags, out, deps)
 	case "server":
 		return serverCommand(rest, flags, out)
 	case "admin":
@@ -105,7 +102,6 @@ Usage:
   hardvoxel secret set <name> [--project <name>] [--ssh <target>]
   hardvoxel secret list [--project <name>] [--ssh <target>]
   hardvoxel secret rm <name> [--project <name>] [--ssh <target>]
-  hardvoxel --local up|down|status|logs
   hardvoxel help
   hardvoxel version
 
@@ -121,6 +117,10 @@ Options:
   --token-stdin             Read the login token from stdin
   -h, --help                Show this message
   --version                 Show the version
+
+Targets:
+  With no configured server, commands use an embedded local node in .hardvoxel/.
+  Use "hardvoxel server use local" to switch back to local development.
 `
 }
 
@@ -189,16 +189,21 @@ func login(ctx context.Context, args []string, flags Flags, out io.Writer) error
 	return nil
 }
 
-func up(ctx context.Context, flags Flags, out io.Writer) error {
+func up(ctx context.Context, flags Flags, out io.Writer, deps Dependencies) error {
+	target, err := resolveTarget(flags)
+	if err != nil {
+		return err
+	}
 	cwd, _ := os.Getwd()
-	spec, err := config.Load(cwd, flags.Config, config.Options{Mode: "daemon"})
+	spec, err := config.Load(cwd, flags.Config, config.Options{Capabilities: configCapabilities(target)})
 	if err != nil {
 		return err
 	}
-	client, err := apiFor(flags)
+	client, err := openClient(target, flags, deps)
 	if err != nil {
 		return err
 	}
+	defer client.Close()
 	path := "/v1/projects/" + url.PathEscape(spec.Project) + "/apply"
 	if flags.Force {
 		path += "?force=1"
@@ -227,15 +232,16 @@ func up(ctx context.Context, flags Flags, out io.Writer) error {
 	return waitForDeployment(ctx, client, applied.DeploymentID, flags.JSON, "Deployed", out)
 }
 
-func status(ctx context.Context, args []string, flags Flags, out io.Writer) error {
+func status(ctx context.Context, args []string, flags Flags, out io.Writer, deps Dependencies) error {
 	project, err := projectName(flags, first(args))
 	if err != nil {
 		return err
 	}
-	client, err := apiFor(flags)
+	client, err := apiFor(flags, deps)
 	if err != nil {
 		return err
 	}
+	defer client.Close()
 	recordData, err := client.Do(ctx, http.MethodGet, "/v1/projects/"+url.PathEscape(project), nil)
 	if err != nil {
 		return err
@@ -315,15 +321,16 @@ func status(ctx context.Context, args []string, flags Flags, out io.Writer) erro
 	return nil
 }
 
-func deployments(ctx context.Context, args []string, flags Flags, out io.Writer) error {
+func deployments(ctx context.Context, args []string, flags Flags, out io.Writer, deps Dependencies) error {
 	project, err := projectName(flags, first(args))
 	if err != nil {
 		return err
 	}
-	client, err := apiFor(flags)
+	client, err := apiFor(flags, deps)
 	if err != nil {
 		return err
 	}
+	defer client.Close()
 	data, err := client.Do(ctx, http.MethodGet, "/v1/projects/"+url.PathEscape(project)+"/deployments", nil)
 	if err != nil {
 		return err
@@ -352,7 +359,7 @@ func deployments(ctx context.Context, args []string, flags Flags, out io.Writer)
 	return nil
 }
 
-func logs(ctx context.Context, args []string, flags Flags, out io.Writer) error {
+func logs(ctx context.Context, args []string, flags Flags, out io.Writer, deps Dependencies) error {
 	service := first(args)
 	if service == "" {
 		return fmt.Errorf("usage: hardvoxel logs <service>")
@@ -361,10 +368,11 @@ func logs(ctx context.Context, args []string, flags Flags, out io.Writer) error 
 	if err != nil {
 		return err
 	}
-	client, err := apiFor(flags)
+	client, err := apiFor(flags, deps)
 	if err != nil {
 		return err
 	}
+	defer client.Close()
 	query := url.Values{}
 	query.Set("service", service)
 	if flags.Follow {
@@ -379,15 +387,16 @@ func logs(ctx context.Context, args []string, flags Flags, out io.Writer) error 
 	return err
 }
 
-func down(ctx context.Context, args []string, flags Flags, out io.Writer) error {
+func down(ctx context.Context, args []string, flags Flags, out io.Writer, deps Dependencies) error {
 	project, err := projectName(flags, first(args))
 	if err != nil {
 		return err
 	}
-	client, err := apiFor(flags)
+	client, err := apiFor(flags, deps)
 	if err != nil {
 		return err
 	}
+	defer client.Close()
 	data, err := client.Do(ctx, http.MethodDelete, "/v1/projects/"+url.PathEscape(project), nil)
 	if err != nil {
 		return err
@@ -399,15 +408,16 @@ func down(ctx context.Context, args []string, flags Flags, out io.Writer) error 
 	return nil
 }
 
-func stop(ctx context.Context, args []string, flags Flags, out io.Writer) error {
+func stop(ctx context.Context, args []string, flags Flags, out io.Writer, deps Dependencies) error {
 	project, err := projectName(flags, first(args))
 	if err != nil {
 		return err
 	}
-	client, err := apiFor(flags)
+	client, err := apiFor(flags, deps)
 	if err != nil {
 		return err
 	}
+	defer client.Close()
 	data, err := client.Do(ctx, http.MethodPost, "/v1/projects/"+url.PathEscape(project)+"/stop", nil)
 	if err != nil {
 		return err
@@ -419,7 +429,7 @@ func stop(ctx context.Context, args []string, flags Flags, out io.Writer) error 
 	return nil
 }
 
-func rollback(ctx context.Context, args []string, flags Flags, out io.Writer) error {
+func rollback(ctx context.Context, args []string, flags Flags, out io.Writer, deps Dependencies) error {
 	deploymentID := first(args)
 	if deploymentID == "" {
 		return fmt.Errorf("usage: hardvoxel rollback <deployment-id>")
@@ -428,10 +438,11 @@ func rollback(ctx context.Context, args []string, flags Flags, out io.Writer) er
 	if err != nil {
 		return err
 	}
-	client, err := apiFor(flags)
+	client, err := apiFor(flags, deps)
 	if err != nil {
 		return err
 	}
+	defer client.Close()
 	data, err := client.Do(ctx, http.MethodPost, "/v1/projects/"+url.PathEscape(project)+"/rollback",
 		map[string]string{"deployment_id": deploymentID})
 	if err != nil {
@@ -508,7 +519,9 @@ func serverCommand(args []string, flags Flags, out io.Writer) error {
 
 	if action == "" || action == "list" {
 		if flags.JSON {
-			servers := map[string]map[string]any{}
+			servers := map[string]map[string]any{
+				"local": {"url": "embedded", "ssh": nil},
+			}
 			for key, server := range saved.Servers {
 				entry := map[string]any{"url": server.URL}
 				if server.SSH != "" {
@@ -520,10 +533,11 @@ func serverCommand(args []string, flags Flags, out io.Writer) error {
 			}
 			return printJSON(out, map[string]any{"default": saved.Default, "servers": servers})
 		}
-		if len(saved.Servers) == 0 {
-			fmt.Fprintln(out, "no servers configured. Run hardvoxel login <url>.")
-			return nil
+		localMarker := " "
+		if saved.Default == "" || saved.Default == "local" {
+			localMarker = "*"
 		}
+		fmt.Fprintf(out, "%s local  embedded node\n", localMarker)
 		names := make([]string, 0, len(saved.Servers))
 		for key := range saved.Servers {
 			names = append(names, key)
@@ -543,8 +557,10 @@ func serverCommand(args []string, flags Flags, out io.Writer) error {
 		if name == "" {
 			return fmt.Errorf("usage: hardvoxel server use <name>")
 		}
-		if _, ok := saved.Servers[name]; !ok {
-			return fmt.Errorf("unknown server %q", name)
+		if name != "local" {
+			if _, ok := saved.Servers[name]; !ok {
+				return fmt.Errorf("unknown server %q", name)
+			}
 		}
 		saved.Default = name
 		if err := WriteClientConfig(saved); err != nil {
@@ -557,6 +573,9 @@ func serverCommand(args []string, flags Flags, out io.Writer) error {
 	if action == "remove" {
 		if name == "" {
 			return fmt.Errorf("usage: hardvoxel server remove <name>")
+		}
+		if name == "local" {
+			return fmt.Errorf("cannot remove the built-in local target")
 		}
 		if _, ok := saved.Servers[name]; !ok {
 			return fmt.Errorf("unknown server %q", name)
@@ -587,23 +606,11 @@ func projectName(flags Flags, argument string) (string, error) {
 		return flags.Project, nil
 	}
 	cwd, _ := os.Getwd()
-	spec, err := config.Load(cwd, flags.Config, config.Options{})
+	spec, err := config.Load(cwd, flags.Config, config.Options{Capabilities: config.LocalCapabilities})
 	if err != nil {
 		return "", err
 	}
 	return spec.Project, nil
-}
-
-func apiFor(flags Flags) (*APIClient, error) {
-	saved, err := ReadClientConfig()
-	if err != nil {
-		return nil, err
-	}
-	server, err := ResolveServer(saved, flags.Server)
-	if err != nil {
-		return nil, err
-	}
-	return NewAPIClient(server), nil
 }
 
 func first(values []string) string {

@@ -427,8 +427,11 @@ func TestDeployUsesPinnedImage(t *testing.T) {
 func TestDeployFailureCleansNewContainer(t *testing.T) {
 	old := runtime.ContainerInfo{
 		ID: "old-id", Name: "/hv-my-app-web-old", Created: "2026-01-01T00:00:00Z",
-		State:  &runtime.ContainerState{Running: boolPtr(true)},
-		Config: &runtime.ContainerConfig{Labels: map[string]string{"hardvoxel.service": "web"}},
+		State: &runtime.ContainerState{Running: boolPtr(true)},
+		Config: &runtime.ContainerConfig{Labels: map[string]string{
+			"hardvoxel.service":    "web",
+			"hardvoxel.deployment": "old-deployment",
+		}},
 	}
 	runtimeClient := &fakeRuntime{containers: map[string][]runtime.ContainerInfo{"my-app": {old}}}
 	deployer, store := newTestDeployer(t, runtimeClient, nil, func(context.Context, runtime.Interface, string, config.Service, string) error {
@@ -443,46 +446,11 @@ func TestDeployFailureCleansNewContainer(t *testing.T) {
 	if updated.Status != "failed" {
 		t.Fatalf("status = %s", updated.Status)
 	}
-	if containsEvent(runtimeClient.events, "remove:old-id") {
-		t.Fatal("old container must not be removed")
+	if containsEvent(runtimeClient.events, "stop:old-id") || containsEvent(runtimeClient.events, "remove:old-id") {
+		t.Fatalf("old container must not be changed: %#v", runtimeClient.events)
 	}
-	if !containsEvent(runtimeClient.events, "stop:old-id") || !containsEvent(runtimeClient.events, "start:old-id") {
-		t.Fatalf("legacy container was not stopped and restored: %#v", runtimeClient.events)
-	}
-}
-
-func TestDeployStopsLegacyAlphaContainerBeforeCreate(t *testing.T) {
-	legacy := runtime.ContainerInfo{
-		ID: "alpha-id", Name: "/my-app-web", Created: "2026-01-01T00:00:00Z",
-		State: &runtime.ContainerState{Running: boolPtr(true)},
-		Config: &runtime.ContainerConfig{Labels: map[string]string{
-			"hardvoxel.project": "my-app",
-			"hardvoxel.service": "web",
-		}},
-	}
-	runtimeClient := &fakeRuntime{containers: map[string][]runtime.ContainerInfo{"my-app": {legacy}}}
-	deployer, store := newTestDeployer(t, runtimeClient, nil, func(context.Context, runtime.Interface, string, config.Service, string) error { return nil })
-	deployment, err := store.ApplyProject("my-app", specFor("my-app", "app.example.com"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := deployer.Deploy(context.Background(), "my-app", specFor("my-app", "app.example.com"), deployment.ID, nil); err != nil {
-		t.Fatal(err)
-	}
-	stopIndex, createIndex := -1, -1
-	for index, event := range runtimeClient.events {
-		if event == "stop:alpha-id" {
-			stopIndex = index
-		}
-		if event == "create:nginx:1.27-alpine" && createIndex == -1 {
-			createIndex = index
-		}
-	}
-	if stopIndex == -1 || createIndex == -1 || stopIndex > createIndex {
-		t.Fatalf("legacy container was not stopped before create: %#v", runtimeClient.events)
-	}
-	if !containsEvent(runtimeClient.events, "remove:alpha-id") {
-		t.Fatalf("legacy container was not removed: %#v", runtimeClient.events)
+	if !containsEvent(runtimeClient.events, "remove:id-"+runtime.ContainerName("my-app", "web", deployment.ID)) {
+		t.Fatalf("new container was not cleaned up: %#v", runtimeClient.events)
 	}
 }
 

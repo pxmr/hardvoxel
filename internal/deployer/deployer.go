@@ -215,11 +215,7 @@ func (d *Deployer) Deploy(ctx context.Context, project string, spec config.Confi
 			if !old.Running() || label(old.Config, "hardvoxel.service") != serviceName {
 				continue
 			}
-			// Alpha CLI containers have project/service labels but no deployment
-			// label. Stop them before starting the new container so published
-			// ports do not conflict; a failed deploy restores them below.
-			legacy := label(old.Config, "hardvoxel.deployment") == ""
-			if strategy != "recreate" && !legacy {
+			if strategy != "recreate" {
 				continue
 			}
 			if err := d.runtime.Stop(ctx, old.ID, 10); err != nil {

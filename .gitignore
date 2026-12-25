@@ -38,6 +38,9 @@ dist-ssr
 docs/*
 research/
 
+# Local Hardvoxel state
+.hardvoxel/
+
 # TLA+ model-checker output
 formal/states/
 formal/*_TTrace_*

@@ -25,8 +25,8 @@ the existing tests.
 | R6 | Secrets never appear in the spec, SQLite, routes, or logs; mounted copies are restricted. |
 | R7 | HTTPS tokens carry `deploy`/`read` scopes; admin operations stay on the local socket; auth failures are rate-limited and audited. |
 | R8 | Deployments are immutable records; pruning never removes the current deployment. |
-| R9 | `--local` remains a direct-to-Docker development path. |
-| R10 | Existing alpha configurations and alpha containers can migrate. |
+| R9 | Local development uses the embedded local node target with broader capabilities. |
+| R10 | Alpha migration compatibility was removed: there are no legacy installs. |
 | R11 | Upgrades replace only the daemon; failed upgrades roll back. |
 | R12 | Docker and Podman remain supported through the runtime adapter. |
 
@@ -102,21 +102,21 @@ Previously documented counterexamples:
 
 ## Product decisions and operational settings
 
-1. **Alpha migration path**
-   - Code: legacy container detection in `internal/deployer/deployer.go`
-     (`hardvoxel.deployment` label absence) and alpha config compatibility.
-   - Tests: `TestDeployStopsLegacyAlphaContainerBeforeCreate`,
-     `TestParseAlphaConfig`; the e2e `alpha.json` fixture uses the current
-     schema, not the alpha schema.
-   - If backward compatibility with alpha installs is still promised, keep it.
-     If not, this can be removed together with the migration docs and tests.
+1. **Alpha migration path — removed**
+   - Product decision: Hardvoxel has no legacy installs to support; there is only the
+     current user.
+   - Removed legacy container detection in `internal/deployer/deployer.go`,
+     migration docs, the legacy-container e2e check, and migration-specific
+     tests. Local-mode configs remain supported.
 
-2. **`--local` direct Docker path**
-   - Code: `internal/cli/local.go` and local-mode config validation.
-   - It is documented for local development and now has CLI execution tests with
-     a fake runner.
-   - Keep if local development is part of the product; otherwise it remains a
-     self-contained removal candidate.
+2. **Local development target — kept**
+   - Code: `internal/localnode` embedded node plus local-mode capabilities.
+   - The separate `--local` flag was replaced by a target context: with no
+     configured server the CLI uses the embedded local node; `server use local`
+     returns to it. It shares the same deploy engine, SQLite state, health gate,
+     and API as the daemon, with Docker/Podman direct and no Caddy/TLS.
+   - Covered by CLI execution tests with a fake Docker runner. Product
+     decision: keep.
 
 3. **Deployment retention settings**
    - Defaults are 10 deployments / 30 days, now exposed as
@@ -133,9 +133,9 @@ Previously documented counterexamples:
   model.
 - Keep periodic route reconciliation as a backstop; add daemon-level drift/fault
   injection only if the background ticker is meant to be relied on.
-- Start with the product decisions on the alpha migration path and `--local`
-  before deleting them; see the coverage/dead-code pass below for code-level
-  findings.
+- Product decisions are settled: alpha migration compatibility is removed;
+  local development remains a supported target through the embedded local
+  node. See the coverage/dead-code pass below for code-level findings.
 
 ## Follow-up evidence added
 
@@ -156,8 +156,9 @@ Previously documented counterexamples:
 - Added `Domain.tla` with necessity toggles, proving that route duplicate
   checks are needed for unique Caddy hosts and API checks are needed for the
   first-claim conflict contract.
-- Added `--local` CLI execution tests and an e2e check that a pre-existing
-  alpha-labeled container is removed by a daemon deploy.
+- Added local-target CLI execution tests and removed the alpha legacy migration
+  path (legacy container handling, migration docs, and migration-specific
+  tests).
 - Exposed `--retention-keep` and `--retention-days` on the daemon with flag
   validation tests and daemon `New`/`Close` lifecycle coverage.
 - Added CLI remote command tests (`up`, `status`, `deployments`, `logs`, `down`,

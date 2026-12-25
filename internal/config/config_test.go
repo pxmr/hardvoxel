@@ -21,7 +21,7 @@ func TestParseValidConfig(t *testing.T) {
 	    }
 	  }
 	}`
-	parsed, err := Parse([]byte(document), "hardvoxel.json", Options{Mode: "daemon"})
+	parsed, err := Parse([]byte(document), "hardvoxel.json", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestParseRejectsUnknownField(t *testing.T) {
 
 func TestParsePortHostValidation(t *testing.T) {
 	accept := `{"project":"my-app","services":{"web":{"image":"nginx","ports":["127.0.0.1:8080:80","[::1]:9000:9000"]}}}`
-	if _, err := Parse([]byte(accept), "config", Options{Mode: "daemon"}); err != nil {
+	if _, err := Parse([]byte(accept), "config", Options{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -86,7 +86,7 @@ func TestParseRejectsFlagLikeImage(t *testing.T) {
 	}
 }
 
-func TestParseAlphaConfig(t *testing.T) {
+func TestParseLocalConfig(t *testing.T) {
 	document := `{"project":"my-app","services":{"web":{
 	  "image":"nginx:1.27-alpine",
 	  "ports":["8080:80"],
@@ -94,7 +94,7 @@ func TestParseAlphaConfig(t *testing.T) {
 	  "volumes":["./data:/data"],
 	  "restart":"unless-stopped"
 	}}}`
-	parsed, err := Parse([]byte(document), "hardvoxel.json", Options{})
+	parsed, err := Parse([]byte(document), "hardvoxel.json", Options{Capabilities: LocalCapabilities})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,15 +111,15 @@ func TestParseAlphaConfig(t *testing.T) {
 	if !reflect.DeepEqual(service.Volumes, []string{"./data:/data"}) {
 		t.Fatalf("volumes = %#v", service.Volumes)
 	}
-	if _, err := Parse([]byte(document), "hardvoxel.json", Options{Mode: "daemon"}); err == nil ||
-		!strings.Contains(err.Error(), "--local") {
-		t.Fatalf("daemon parse error = %v", err)
+	if _, err := Parse([]byte(document), "hardvoxel.json", Options{}); err == nil ||
+		!strings.Contains(err.Error(), "bind mounts require a local target") {
+		t.Fatalf("server parse error = %v", err)
 	}
 }
 
 func TestParseRejectsUnnamedVolumeInDaemonMode(t *testing.T) {
 	document := `{"project":"my-app","services":{"web":{"image":"nginx","volumes":["./data:/data"]}}}`
-	if _, err := Parse([]byte(document), "config", Options{Mode: "daemon"}); err == nil {
+	if _, err := Parse([]byte(document), "config", Options{}); err == nil {
 		t.Fatal("expected an error")
 	}
 }

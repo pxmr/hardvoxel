@@ -5,8 +5,8 @@ Hardvoxel is an open-source, single-server appliance for running prebuilt OCI im
 It is **not** a hosted service. There is no pricing, paid plan, or support commitment.
 
 Status: **v0.1.0 preview**. The Go daemon, HTTPS control plane, embedded Caddy ingress, secrets,
-rollback, and in-place upgrades are implemented. Fresh-server TLS and the alpha migration path are
-verified. Multi-server capacity pooling is later.
+rollback, and in-place upgrades are implemented. Fresh-server TLS is verified. Multi-server capacity
+pooling is later.
 
 ## What it does
 
@@ -22,7 +22,7 @@ verified. Multi-server capacity pooling is later.
 - Go 1.26 or newer to build from source.
 - Bun for the website workspace scripts.
 
-Podman works for local development: `HARDVOXEL_DOCKER=podman ./dist/hardvoxel --local up`.
+Podman works for local development: `HARDVOXEL_DOCKER=podman ./dist/hardvoxel up`.
 
 ## Build
 
@@ -51,20 +51,19 @@ Create a `hardvoxel.json`:
 }
 ```
 
-Then use the direct-to-Docker development path:
+Then use the embedded local target (the default when no server is configured):
 
 ```bash
-./dist/hardvoxel --local up
+./dist/hardvoxel up
 ```
 
 Open <http://localhost:8080>.
 
-`--local` bypasses the daemon. The v1 control plane uses `login` and then `up` without `--local`.
-
-Alpha `hardvoxel.json` files still work with `--local`. To migrate to the daemon, move HTTP
-services from `ports` to `domain` + `port`, convert bind mounts to named volumes, and move secret
-values into `hardvoxel secret set`. A successful deploy stops and removes the old alpha containers;
-a failed deploy restores them.
+The local target runs the same deploy engine, SQLite state, health gate, and history as the
+daemon, with state under `.hardvoxel/`, direct Docker/Podman access, and no Caddy/TLS. Local
+configs may use explicit `ports` and bind mounts; daemon configs require `domain` + `port` for
+HTTP services and named volumes. `hardvoxel login` switches to a server; `hardvoxel server use
+local` switches back.
 
 ## Server install (v0.1.0)
 
@@ -109,9 +108,9 @@ Caddy; that restarts Caddy and briefly interrupts ingress.
 ## Daemon
 
 The daemon stores applied specs, deploys containers with a health gate, and exposes the control API.
-Caddy supervision, the HTTPS CLI, in-place upgrades, and the alpha migration path are in place.
-`--retention-keep` and `--retention-days` tune deployment history retention; `--reconcile-interval`
-tunes periodic route reconciliation (0 disables it).
+Caddy supervision, the HTTPS CLI, and in-place upgrades are in place. `--retention-keep` and
+`--retention-days` tune deployment history retention; `--reconcile-interval` tunes periodic route
+reconciliation (0 disables it).
 
 ```bash
 ./dist/hardvoxel-daemon \

@@ -32,16 +32,18 @@ var allowedScopes = map[string]bool{"deploy": true, "read": true}
 
 // Handler serves the loopback API or the local admin socket.
 type Handler struct {
-	State       *state.Store
-	Version     string
-	Admin       bool
-	Deployer    *deployer.Deployer
-	Runtime     runtime.Interface
-	Secrets     *secrets.Store
-	ControlHost string
-	Logger      *slog.Logger
-	limiter     *limiter
-	domainMu    sync.Mutex
+	State         *state.Store
+	Version       string
+	Admin         bool
+	Deployer      *deployer.Deployer
+	Runtime       runtime.Interface
+	Secrets       *secrets.Store
+	ControlHost   string
+	Logger        *slog.Logger
+	limiter       *limiter
+	domainMu      sync.Mutex
+	local         bool
+	configOptions config.Options
 }
 
 type httpError struct {
@@ -61,16 +63,26 @@ func New(stateStore *state.Store, version string, admin bool, deployer *deployer
 		logger = slog.Default()
 	}
 	return &Handler{
-		State:       stateStore,
-		Version:     version,
-		Admin:       admin,
-		Deployer:    deployer,
-		Runtime:     runtimeClient,
-		Secrets:     secretStore,
-		ControlHost: controlHost,
-		Logger:      logger,
-		limiter:     newLimiter(10, time.Minute),
+		State:         stateStore,
+		Version:       version,
+		Admin:         admin,
+		Deployer:      deployer,
+		Runtime:       runtimeClient,
+		Secrets:       secretStore,
+		ControlHost:   controlHost,
+		Logger:        logger,
+		limiter:       newLimiter(10, time.Minute),
+		configOptions: config.Options{Capabilities: config.ServerCapabilities},
 	}
+}
+
+// NewLocal creates a handler for the embedded local node. Local requests are
+// not network-exposed and run with full local capabilities.
+func NewLocal(stateStore *state.Store, version string, deployerClient *deployer.Deployer, runtimeClient runtime.Interface, secretStore *secrets.Store, logger *slog.Logger) *Handler {
+	h := New(stateStore, version, false, deployerClient, runtimeClient, secretStore, "", logger)
+	h.local = true
+	h.configOptions = config.Options{Capabilities: config.LocalCapabilities}
+	return h
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -199,7 +211,9 @@ func (h *Handler) handleAPI(w http.ResponseWriter, r *http.Request, parts []stri
 		if err != nil {
 			return err
 		}
-		spec, err := config.Parse(data, "request body", config.Options{Mode: "daemon", ControlHost: h.ControlHost})
+		spec, err := config.Parse(data, "request body", config.Options{
+			Capabilities: h.configOptions.Capabilities, ControlHost: h.ControlHost,
+		})
 		if err != nil {
 			return fail(http.StatusBadRequest, err.Error())
 		}
@@ -865,6 +879,9 @@ func (h *Handler) audit(actor *string, action string, target *string, detail *st
 }
 
 func (h *Handler) requireToken(r *http.Request, scope string) (*auth.Token, error) {
+	if h.local {
+		return &auth.Token{Name: "local", Scopes: []string{"deploy", "read"}}, nil
+	}
 	address := clientAddress(r)
 	if h.limiter.blocked(address) {
 		return nil, fail(http.StatusTooManyRequests, "too many failed authentication attempts")

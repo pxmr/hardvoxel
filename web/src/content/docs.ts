@@ -4,7 +4,7 @@ export const docsIntro =
   "Hardvoxel is a single-server appliance for prebuilt OCI images. Install the daemon and embedded Caddy once, then deploy over HTTPS from your project repository.";
 
 export const docsPreview =
-  "V0.1.0 preview. The core deploy, rollback, secrets, upgrade, and alpha migration paths are tested.";
+  "V0.1.0 preview. The core deploy, rollback, secrets, and upgrade paths are tested.";
 
 export const docsBody = `## Requirements
 
@@ -68,18 +68,12 @@ Hardvoxel pulls the image, starts the container without a route, waits for the h
 
 If the spec is unchanged and the current deployment succeeded, up returns without redeploying. Use --force to pull and redeploy anyway, including when the config uses a moving tag such as latest.
 
-## Migrating from the alpha CLI
+## Local development
 
-Alpha configs without \`version\` still load with \`--local\`, and the direct path keeps the same container names and labels, so it can manage existing alpha containers.
-
-To move a project to the v1 daemon:
-
-- Replace each HTTP service's \`ports\` entry with \`domain\` and \`port\`, so Caddy owns 80/443. Raw ports still work, but bind to loopback unless the host address is explicit.
-- Replace host bind volumes such as \`./data:/data\` with named volumes such as \`data:/data\`. Copy existing data into the named volume first; the daemon rejects bind mounts.
-- Move secret environment values to \`hardvoxel secret set\` and reference them with \`secrets\` and \`env_from_secrets\`.
-- Run \`hardvoxel up\`. A successful deploy stops and removes old alpha containers; a failed deploy restores them.
-
-The \`--local\` path remains available for direct Docker use.
+With no configured server (or after \`hardvoxel server use local\`), the CLI runs an embedded
+local node. It uses the same deploy engine, SQLite state, and history as the daemon, stores state
+under \`.hardvoxel/\`, and drives Docker or Podman directly without Caddy, TLS, or API auth. Local
+configs may use \`ports\` and bind mounts.
 
 ## Commands
 

@@ -70,10 +70,21 @@ type Resources struct {
 	Memory string   `json:"memory,omitempty"`
 }
 
-// Options changes validation for the daemon or a local CLI.
+// Capabilities describe what a target supports.
+type Capabilities struct {
+	BindMounts bool
+}
+
+// ServerCapabilities are the restrictions for a server daemon target.
+var ServerCapabilities = Capabilities{}
+
+// LocalCapabilities are the broader capabilities of an embedded local target.
+var LocalCapabilities = Capabilities{BindMounts: true}
+
+// Options changes validation for a target.
 type Options struct {
-	Mode        string // "daemon" restricts volumes to named volumes.
-	ControlHost string
+	Capabilities Capabilities
+	ControlHost  string
 }
 
 type rawConfig struct {
@@ -256,7 +267,7 @@ func parseService(raw rawService, source, name string, options Options) (Service
 		}
 	}
 
-	volumes, err := parseVolumes(raw.Volumes, source, label+".volumes", options.Mode == "daemon")
+	volumes, err := parseVolumes(raw.Volumes, source, label+".volumes", !options.Capabilities.BindMounts)
 	if err != nil {
 		return Service{}, err
 	}
@@ -442,7 +453,7 @@ func parseVolumes(values []string, source, label string, namedOnly bool) ([]stri
 		}
 		if namedOnly && !namedVolRE.MatchString(volume) {
 			return nil, fail(source, fmt.Sprintf(
-				"%s[%d] must be a named volume like \"data:/data\" in daemon mode (bind mounts are only supported with --local)",
+				"%s[%d] must be a named volume like \"data:/data\"; bind mounts require a local target",
 				label, i))
 		}
 	}

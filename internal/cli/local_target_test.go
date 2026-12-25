@@ -1,0 +1,263 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/pxmr/hardvoxel/internal/runtime"
+)
+
+type localDocker struct {
+	mu         sync.Mutex
+	seq        int
+	containers map[string]localContainer
+	calls      [][]string
+}
+
+type localContainer struct {
+	name    string
+	image   string
+	labels  map[string]string
+	running bool
+	ports   map[string]string
+}
+
+func newLocalDocker() *localDocker {
+	return &localDocker{containers: map[string]localContainer{}}
+}
+
+func (d *localDocker) Run(_ context.Context, name string, args []string, stdout, stderr io.Writer) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.calls = append(d.calls, append([]string{name}, args...))
+	if len(args) == 0 {
+		return nil
+	}
+	switch args[0] {
+	case "pull", "network":
+		return nil
+	case "start":
+		id := args[1]
+		if container, ok := d.containers[id]; ok {
+			container.running = true
+			d.containers[id] = container
+		}
+		return nil
+	case "image":
+		_, _ = io.WriteString(stdout, "[]")
+		return nil
+	case "create":
+		return d.create(args, stdout)
+	case "inspect":
+		return d.inspect(args[1:], stdout)
+	case "ps":
+		return d.ps(args, stdout)
+	case "stop":
+		id := args[len(args)-1]
+		if container, ok := d.containers[id]; ok {
+			container.running = false
+			d.containers[id] = container
+		}
+		return nil
+	case "rm":
+		for _, arg := range args[1:] {
+			if arg != "-f" {
+				delete(d.containers, arg)
+			}
+		}
+		return nil
+	case "logs":
+		return nil
+	default:
+		return fmt.Errorf("unexpected docker command: %v", args)
+	}
+}
+
+func (d *localDocker) create(args []string, stdout io.Writer) error {
+	d.seq++
+	id := fmt.Sprintf("container-%d", d.seq)
+	container := localContainer{labels: map[string]string{}, ports: map[string]string{}}
+	for i := 1; i < len(args); i++ {
+		switch args[i] {
+		case "--name":
+			i++
+			container.name = args[i]
+		case "--label":
+			i++
+			key, value, _ := strings.Cut(args[i], "=")
+			container.labels[key] = value
+		case "--publish":
+			i++
+			container.ports[args[i]] = "18080"
+		}
+	}
+	container.image = args[len(args)-1]
+	d.containers[id] = container
+	_, _ = io.WriteString(stdout, id+"\n")
+	return nil
+}
+
+func (d *localDocker) inspect(ids []string, stdout io.Writer) error {
+	infos := make([]runtime.ContainerInfo, 0, len(ids))
+	for _, id := range ids {
+		container, ok := d.containers[id]
+		if !ok {
+			return fmt.Errorf("no such container %s", id)
+		}
+		running := container.running
+		ports := map[string][]runtime.PortBinding{}
+		for published := range container.ports {
+			ports["8080/tcp"] = []runtime.PortBinding{{HostPort: published}}
+		}
+		infos = append(infos, runtime.ContainerInfo{
+			ID: id, Name: "/" + container.name, Created: "2026-01-01T00:00:00Z",
+			State: &runtime.ContainerState{Running: &running},
+			Config: &runtime.ContainerConfig{
+				Labels: container.labels,
+				Image:  container.image,
+			},
+			NetworkSettings: &runtime.NetworkSettings{Ports: ports},
+		})
+	}
+	data, err := json.Marshal(infos)
+	if err != nil {
+		return err
+	}
+	_, _ = stdout.Write(data)
+	return nil
+}
+
+func (d *localDocker) ps(args []string, stdout io.Writer) error {
+	project := ""
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--filter" && i+1 < len(args) {
+			if value, ok := strings.CutPrefix(args[i+1], "label=hardvoxel.project="); ok {
+				project = value
+			}
+		}
+	}
+	ids := make([]string, 0)
+	for id, container := range d.containers {
+		if project == "" || container.labels["hardvoxel.project"] == project {
+			ids = append(ids, id)
+		}
+	}
+	_, _ = io.WriteString(stdout, strings.Join(ids, "\n"))
+	return nil
+}
+
+func runCLIWithRunner(t *testing.T, runner interface {
+	Run(context.Context, string, []string, io.Writer, io.Writer) error
+}, args ...string) (string, error) {
+	t.Helper()
+	var out strings.Builder
+	err := RunWith(context.Background(), args, &out, &out,
+		Dependencies{Exec: runner, SSH: &fakeSSH{}})
+	return out.String(), err
+}
+
+func TestLocalTargetUpStatusDown(t *testing.T) {
+	configPath := writeLocalConfig(t, `{
+	  "project": "my-app",
+	  "services": {
+	    "web": {
+	      "image": "nginx:1.27-alpine",
+	      "ports": ["8080:80"],
+	      "env": {"A": "1"},
+	      "volumes": ["./data:/data"],
+	      "restart": "unless-stopped"
+	    }
+	  }
+	}`)
+	t.Setenv("HARDVOXEL_CONFIG", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("HARDVOXEL_URL", "")
+	t.Setenv("HARDVOXEL_TOKEN", "")
+	t.Setenv("HARDVOXEL_DOCKER", "docker")
+	docker := newLocalDocker()
+
+	out, err := runCLIWithRunner(t, docker, "up", "--config", configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "Deploying my-app") || !strings.Contains(out, "Deployed my-app") {
+		t.Fatalf("up output = %q", out)
+	}
+	stateDir := filepath.Join(filepath.Dir(configPath), ".hardvoxel")
+	if _, err := os.Stat(filepath.Join(stateDir, "state.db")); err != nil {
+		t.Fatalf("local state db: %v", err)
+	}
+	created := false
+	for _, call := range docker.calls {
+		if len(call) > 0 && call[1] == "create" {
+			created = true
+			if !strings.Contains(strings.Join(call, " "), "--volume ./data:/data") ||
+				!strings.Contains(strings.Join(call, " "), "--publish 127.0.0.1:8080:80") {
+				t.Fatalf("create call = %#v", call)
+			}
+		}
+	}
+	if !created {
+		t.Fatalf("docker create was not called: %#v", docker.calls)
+	}
+
+	out, err = runCLIWithRunner(t, docker, "status", "my-app", "--config", configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "my-app") || !strings.Contains(out, "succeeded") {
+		t.Fatalf("status output = %q", out)
+	}
+
+	out, err = runCLIWithRunner(t, docker, "down", "my-app", "--config", configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "removed its containers") {
+		t.Fatalf("down output = %q", out)
+	}
+	if len(docker.containers) != 0 {
+		t.Fatalf("containers not removed: %#v", docker.containers)
+	}
+}
+
+func TestServerLocalTargetSelection(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	t.Setenv("HARDVOXEL_CONFIG", configPath)
+	t.Setenv("HARDVOXEL_URL", "")
+	t.Setenv("HARDVOXEL_TOKEN", "")
+
+	out, err := runCLI(t, "server", "list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "* local") {
+		t.Fatalf("server list = %q", out)
+	}
+	out, err = runCLI(t, "server", "use", "local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, `Using "local"`) {
+		t.Fatalf("server use = %q", out)
+	}
+	saved, err := ReadClientConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.Default != "local" {
+		t.Fatalf("default = %q", saved.Default)
+	}
+	if _, err := runCLI(t, "server", "remove", "local"); err == nil {
+		t.Fatal("local target should not be removable")
+	}
+	if _, err := runCLI(t, "--local", "up"); err == nil || !strings.Contains(err.Error(), "unknown option") {
+		t.Fatalf("--local error = %v", err)
+	}
+}

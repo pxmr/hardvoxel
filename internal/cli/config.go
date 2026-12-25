@@ -10,11 +10,12 @@ import (
 	"strings"
 )
 
-// Server is a saved API endpoint.
+// Server is a saved API endpoint or the built-in embedded local node.
 type Server struct {
 	URL   string `json:"url"`
 	Token string `json:"token"`
 	SSH   string `json:"ssh,omitempty"`
+	Local bool   `json:"-"`
 }
 
 // ClientConfig is the local CLI configuration.
@@ -112,8 +113,8 @@ func ResolveServer(config ClientConfig, name string) (Server, error) {
 	if key == "" {
 		key = config.Default
 	}
-	if key == "" {
-		return Server{}, fmt.Errorf(`no server configured. Run "hardvoxel login <url>"`)
+	if key == "" || key == "local" {
+		return Server{Local: true}, nil
 	}
 	server, ok := config.Servers[key]
 	if !ok {

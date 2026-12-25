@@ -1,8 +1,8 @@
 # Architecture
 
 Status: **v0.1.0 preview.** The Go daemon and CLI, HTTPS control plane, embedded Caddy, secrets,
-rollback, in-place upgrades, and installer are implemented. Fresh-server install/TLS verification
-and the alpha migration path are verified. The first tagged release is v0.1.0.
+rollback, in-place upgrades, and installer are implemented. Fresh-server install/TLS verification is
+complete. The first tagged release is v0.1.0.
 
 ## Product contract
 
@@ -64,7 +64,8 @@ daemon
 - Supports `--json` for scripts. The API is the stable interface, not CLI output.
 - `hardvoxel admin ...` and `hardvoxel secret ...` can run over SSH against the local admin socket.
 - Keeps `up`, `down`, `status`, and `logs`, and adds `rollback`.
-- The direct-to-Docker development path remains available with `--local`.
+- The local development path is an embedded node with development capabilities, selected when no
+  server is configured or with `hardvoxel server use local`.
 - The HTTPS CLI implements `login`, `up`, `status`, `deployments`, `logs`, `down`, `rollback`,
   `secret`, `server`, and local admin commands.
 
