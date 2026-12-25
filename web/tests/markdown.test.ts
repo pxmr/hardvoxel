@@ -15,6 +15,7 @@ describe("markdown negotiation", () => {
     for (const path of [
       "/",
       "/docs",
+      "/docs/v0.1.0",
       "/features",
       "/about",
       "/security",

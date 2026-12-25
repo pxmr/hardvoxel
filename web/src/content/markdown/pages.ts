@@ -1,4 +1,15 @@
 import { docsMarkdown } from "../docs";
+import { docsVersionMarkdown, docsVersionSlug, docsVersions } from "../docsets";
+
+const versionedDocsMarkdown = Object.fromEntries(
+  docsVersions.flatMap((version) => {
+    const markdown = docsVersionMarkdown(version);
+    return [
+      [`/docs/${docsVersionSlug(version.version)}`, markdown],
+      [`/docs/${version.version}`, markdown],
+    ];
+  }),
+);
 
 export const pageMarkdown: Record<string, string> = {
   "/": `# Hardvoxel
@@ -27,6 +38,7 @@ Hardvoxel is an open-source appliance for running prebuilt OCI images on a Linux
 `,
 
   "/docs": docsMarkdown,
+  ...versionedDocsMarkdown,
 
   "/features": `# Features
 

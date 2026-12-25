@@ -1,21 +1,15 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { PageShell } from "@/components/landing/PageShell";
-import { docsBody, docsIntro, docsPreview, docsTitle } from "@/content/docs";
-import { pageHead } from "@/lib/seo";
-
-export const Route = createFileRoute("/docs")({
-  head: () =>
-    pageHead({
-      title: "Docs | Hardvoxel",
-      description:
-        "Install Hardvoxel on a Linux server, deploy prebuilt OCI images over HTTPS, manage secrets, and upgrade in place.",
-      path: "/docs",
-    }),
-  component: DocsPage,
-});
+import {
+  docsVersionLabel,
+  docsVersionSlug,
+  docsVersions,
+  latestDocsVersion,
+  type DocsVersion,
+} from "@/content/docsets";
 
 const docsComponents: Components = {
   h2: ({ children }) => <h2 className="display mt-16 text-3xl first:mt-0">{children}</h2>,
@@ -69,21 +63,63 @@ const docsComponents: Components = {
   hr: () => <hr className="my-10 border-border" />,
 };
 
-function DocsPage() {
+function versionLinkClass(active: boolean): string {
+  return `rounded-full border px-3 py-1 font-mono transition-colors ${
+    active
+      ? "border-foreground bg-foreground text-background"
+      : "border-border text-muted-foreground hover:text-foreground"
+  }`;
+}
+
+export function DocsPage({ version, latestPath }: { version: DocsVersion; latestPath: boolean }) {
+  const isLatest = version.version === latestDocsVersion.version;
   return (
     <PageShell>
       <section className="border-b border-border">
         <div className="mx-auto max-w-3xl px-6 py-24 md:py-32">
-          <h1 className="display text-5xl md:text-7xl">{docsTitle}</h1>
-          <p className="mt-6 max-w-xl text-muted-foreground">{docsIntro}</p>
-          <p className="mt-4 max-w-xl text-sm text-muted-foreground">{docsPreview}</p>
+          <h1 className="display text-5xl md:text-7xl">{version.title}</h1>
+          <p className="mt-6 max-w-xl text-muted-foreground">{version.intro}</p>
+          <p className="mt-4 max-w-xl text-sm text-muted-foreground">{version.preview}</p>
+          <nav
+            aria-label="Documentation versions"
+            className="mt-8 flex flex-wrap items-center gap-2"
+          >
+            <span className="mr-1 font-mono text-xs tracking-widest text-muted-foreground uppercase">
+              Version
+            </span>
+            <Link to="/docs" className={versionLinkClass(latestPath)}>
+              Latest
+            </Link>
+            {docsVersions.map((item) => (
+              <Link
+                key={item.version}
+                to="/docs/$version"
+                params={{ version: docsVersionSlug(item.version) }}
+                className={versionLinkClass(!latestPath && item.version === version.version)}
+              >
+                {docsVersionLabel(item.version)}
+              </Link>
+            ))}
+          </nav>
+          {!isLatest && (
+            <p className="mt-6 rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-muted-foreground">
+              You are viewing the {docsVersionLabel(version.version)} snapshot.{" "}
+              <Link
+                to="/docs"
+                className="font-medium text-foreground underline underline-offset-4 hover:opacity-60"
+              >
+                View the latest docs
+              </Link>
+              .
+            </p>
+          )}
         </div>
       </section>
 
       <section>
         <div className="mx-auto max-w-3xl px-6 py-16 md:py-24">
           <Markdown remarkPlugins={[remarkGfm]} components={docsComponents}>
-            {docsBody}
+            {version.body}
           </Markdown>
         </div>
       </section>

@@ -1,19 +1,39 @@
 import { readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 
 const routesDir = join(import.meta.dir, "../src/routes");
 
+function routeFiles(dir = routesDir): string[] {
+  const files: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...routeFiles(path));
+    } else if (entry.name.endsWith(".tsx")) {
+      files.push(relative(routesDir, path).split(sep).join("/"));
+    }
+  }
+  return files;
+}
+
 /**
  * Indexable static routes derived from the file-based router. Excludes the root
- * layout, the catch-all, the dev-only error preview, and the /deploy redirect.
+ * layout, the catch-all, the dev-only error preview, the /deploy redirect, and
+ * dynamic routes.
  */
 export function staticRoutes(): string[] {
-  return readdirSync(routesDir)
-    .filter((file) => file.endsWith(".tsx"))
+  return routeFiles()
     .map((file) => file.replace(/\.tsx$/, ""))
-    .filter(
-      (name) =>
-        !name.startsWith("__") && name !== "deploy" && name !== "error" && !name.includes("$"),
-    )
-    .map((name) => (name === "index" ? "/" : `/${name}`));
+    .filter((name) => {
+      const segments = name.split("/");
+      if (segments.some((segment) => segment.startsWith("__") || segment.includes("$"))) {
+        return false;
+      }
+      return name !== "deploy" && name !== "error";
+    })
+    .map((name) => {
+      const segments = name.split("/");
+      if (segments[segments.length - 1] === "index") segments.pop();
+      return segments.length === 0 ? "/" : `/${segments.join("/")}`;
+    });
 }

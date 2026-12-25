@@ -181,6 +181,9 @@ Previously documented counterexamples:
   pins the original secret values, while removing a secret removes its versions.
 - Added Caddy JSON access log configuration, per-project access-log API/CLI with
   filtering/following, and container runtime metrics API/CLI.
+- Added versioned documentation snapshots served at `/docs/v<version>` with a
+  version selector, markdown negotiation, registry tests, and route/sitemap test
+  coverage for nested docs routes.
 - Exposed `--retention-keep` and `--retention-days` on the daemon with flag
   validation tests and daemon `New`/`Close` lifecycle coverage.
 - Added CLI remote command tests (`up`, `status`, `deployments`, `logs`, `down`,

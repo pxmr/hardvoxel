@@ -13,7 +13,6 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as SplatRouteImport } from './routes/$'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as DeployRouteImport } from './routes/deploy'
-import { Route as DocsRouteImport } from './routes/docs'
 import { Route as ErrorRouteImport } from './routes/error'
 import { Route as ErrorFallbackRouteImport } from './routes/error-fallback'
 import { Route as FeaturesRouteImport } from './routes/features'
@@ -21,6 +20,8 @@ import { Route as LegalRouteImport } from './routes/legal'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SecurityRouteImport } from './routes/security'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as DocsIndexRouteImport } from './routes/docs/index'
+import { Route as DocsVersionRouteImport } from './routes/docs/$version'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -40,11 +41,6 @@ const AboutRoute = AboutRouteImport.update({
 const DeployRoute = DeployRouteImport.update({
   id: '/deploy',
   path: '/deploy',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DocsRoute = DocsRouteImport.update({
-  id: '/docs',
-  path: '/docs',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ErrorRoute = ErrorRouteImport.update({
@@ -82,13 +78,22 @@ const TermsRoute = TermsRouteImport.update({
   path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DocsIndexRoute = DocsIndexRouteImport.update({
+  id: '/docs/',
+  path: '/docs/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DocsVersionRoute = DocsVersionRouteImport.update({
+  id: '/docs/$version',
+  path: '/docs/$version',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/about': typeof AboutRoute
   '/deploy': typeof DeployRoute
-  '/docs': typeof DocsRoute
   '/error': typeof ErrorRoute
   '/error-fallback': typeof ErrorFallbackRoute
   '/features': typeof FeaturesRoute
@@ -96,13 +101,14 @@ export interface FileRoutesByFullPath {
   '/privacy': typeof PrivacyRoute
   '/security': typeof SecurityRoute
   '/terms': typeof TermsRoute
+  '/docs/$version': typeof DocsVersionRoute
+  '/docs/': typeof DocsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/about': typeof AboutRoute
   '/deploy': typeof DeployRoute
-  '/docs': typeof DocsRoute
   '/error': typeof ErrorRoute
   '/error-fallback': typeof ErrorFallbackRoute
   '/features': typeof FeaturesRoute
@@ -110,6 +116,8 @@ export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/security': typeof SecurityRoute
   '/terms': typeof TermsRoute
+  '/docs/$version': typeof DocsVersionRoute
+  '/docs': typeof DocsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -117,7 +125,6 @@ export interface FileRoutesById {
   '/$': typeof SplatRoute
   '/about': typeof AboutRoute
   '/deploy': typeof DeployRoute
-  '/docs': typeof DocsRoute
   '/error': typeof ErrorRoute
   '/error-fallback': typeof ErrorFallbackRoute
   '/features': typeof FeaturesRoute
@@ -125,6 +132,8 @@ export interface FileRoutesById {
   '/privacy': typeof PrivacyRoute
   '/security': typeof SecurityRoute
   '/terms': typeof TermsRoute
+  '/docs/$version': typeof DocsVersionRoute
+  '/docs/': typeof DocsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -133,7 +142,6 @@ export interface FileRouteTypes {
     | '/$'
     | '/about'
     | '/deploy'
-    | '/docs'
     | '/error'
     | '/error-fallback'
     | '/features'
@@ -141,13 +149,14 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/security'
     | '/terms'
+    | '/docs/$version'
+    | '/docs/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/$'
     | '/about'
     | '/deploy'
-    | '/docs'
     | '/error'
     | '/error-fallback'
     | '/features'
@@ -155,13 +164,14 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/security'
     | '/terms'
+    | '/docs/$version'
+    | '/docs'
   id:
     | '__root__'
     | '/'
     | '/$'
     | '/about'
     | '/deploy'
-    | '/docs'
     | '/error'
     | '/error-fallback'
     | '/features'
@@ -169,6 +179,8 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/security'
     | '/terms'
+    | '/docs/$version'
+    | '/docs/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -176,7 +188,6 @@ export interface RootRouteChildren {
   SplatRoute: typeof SplatRoute
   AboutRoute: typeof AboutRoute
   DeployRoute: typeof DeployRoute
-  DocsRoute: typeof DocsRoute
   ErrorRoute: typeof ErrorRoute
   ErrorFallbackRoute: typeof ErrorFallbackRoute
   FeaturesRoute: typeof FeaturesRoute
@@ -184,6 +195,8 @@ export interface RootRouteChildren {
   PrivacyRoute: typeof PrivacyRoute
   SecurityRoute: typeof SecurityRoute
   TermsRoute: typeof TermsRoute
+  DocsVersionRoute: typeof DocsVersionRoute
+  DocsIndexRoute: typeof DocsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -214,13 +227,6 @@ declare module '@tanstack/react-router' {
       path: '/deploy'
       fullPath: '/deploy'
       preLoaderRoute: typeof DeployRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/docs': {
-      id: '/docs'
-      path: '/docs'
-      fullPath: '/docs'
-      preLoaderRoute: typeof DocsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/error': {
@@ -272,6 +278,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/docs/': {
+      id: '/docs/'
+      path: '/docs'
+      fullPath: '/docs/'
+      preLoaderRoute: typeof DocsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/docs/$version': {
+      id: '/docs/$version'
+      path: '/docs/$version'
+      fullPath: '/docs/$version'
+      preLoaderRoute: typeof DocsVersionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -280,7 +300,6 @@ const rootRouteChildren: RootRouteChildren = {
   SplatRoute: SplatRoute,
   AboutRoute: AboutRoute,
   DeployRoute: DeployRoute,
-  DocsRoute: DocsRoute,
   ErrorRoute: ErrorRoute,
   ErrorFallbackRoute: ErrorFallbackRoute,
   FeaturesRoute: FeaturesRoute,
@@ -288,6 +307,8 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacyRoute: PrivacyRoute,
   SecurityRoute: SecurityRoute,
   TermsRoute: TermsRoute,
+  DocsVersionRoute: DocsVersionRoute,
+  DocsIndexRoute: DocsIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
