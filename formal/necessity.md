@@ -184,6 +184,9 @@ Previously documented counterexamples:
 - Added versioned documentation snapshots served at `/docs/v<version>` with a
   version selector, markdown negotiation, registry tests, and route/sitemap test
   coverage for nested docs routes.
+- Hardened deploy-token containers: drop all capabilities with a documented
+  minimal compatibility baseline, enforce no-new-privileges, default pids limit,
+  optional read-only rootfs, and reject dangerous/unknown runtime fields.
 - Exposed `--retention-keep` and `--retention-days` on the daemon with flag
   validation tests and daemon `New`/`Close` lifecycle coverage.
 - Added CLI remote command tests (`up`, `status`, `deployments`, `logs`, `down`,

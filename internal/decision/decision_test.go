@@ -25,13 +25,15 @@ func service(domain string, port int) config.Service {
 
 func TestBuildContainer(t *testing.T) {
 	cpus := 0.5
+	pids := 128
 	spec := service("app.example.com", 80)
 	spec.Ports = []string{"127.0.0.1:8080:80"}
 	spec.Env = map[string]string{"A": "1"}
 	spec.Secrets = []string{"db_password"}
 	spec.Volumes = []string{"data:/data"}
+	spec.ReadOnly = true
 	spec.Healthcheck = &config.Healthcheck{Path: "/health", Port: intPtr(80), Interval: 5, Timeout: 3, Retries: 3}
-	spec.Resources = &config.Resources{CPUs: &cpus, Memory: "256m"}
+	spec.Resources = &config.Resources{CPUs: &cpus, Memory: "256m", PIDs: &pids}
 
 	container := BuildContainer("my-app", "web", "12345678-aaaa", spec, MergeEnv(spec, map[string]string{"SECRET": "x"}),
 		[]runtime.Mount{{Source: "/tmp/secret", Target: "/run/secrets/db_password"}})
@@ -51,8 +53,24 @@ func TestBuildContainer(t *testing.T) {
 	if container.CPUs == nil || *container.CPUs != 0.5 || container.Memory != "256m" {
 		t.Fatalf("resources = %#v", container)
 	}
+	if !reflect.DeepEqual(container.SecurityOptions, []string{"no-new-privileges:true"}) ||
+		!reflect.DeepEqual(container.CapDrop, []string{"ALL"}) ||
+		!reflect.DeepEqual(container.CapAdd, baselineCapabilities) ||
+		container.PIDsLimit == nil || *container.PIDsLimit != 128 || !container.ReadOnly {
+		t.Fatalf("isolation = %#v", container)
+	}
 	if len(container.Mounts) != 1 || container.Labels["hardvoxel.deployment"] != "12345678-aaaa" {
 		t.Fatalf("container = %#v", container)
+	}
+}
+
+func TestBuildContainerDefaultsPIDsLimit(t *testing.T) {
+	container := BuildContainer("my-app", "web", "12345678-aaaa", service("app.example.com", 80), nil, nil)
+	if container.PIDsLimit == nil || *container.PIDsLimit != config.DefaultPIDsLimit {
+		t.Fatalf("pids limit = %v", container.PIDsLimit)
+	}
+	if container.ReadOnly {
+		t.Fatal("root filesystem should be writable by default")
 	}
 }
 

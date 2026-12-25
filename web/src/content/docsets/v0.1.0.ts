@@ -131,7 +131,8 @@ Run \`hardvoxel up --env staging\`. Commands that resolve the project from confi
 | secrets | No | Project-scoped secret names mounted at /run/secrets. |
 | volumes | No | Named volumes such as "data:/data". |
 | healthcheck | No | HTTP path, port, interval, timeout, and retries. |
-| resources | No | CPU and memory limits. |
+| resources | No | CPU, memory, and process limits. PIDs default to 512 and may be set up to 4096. |
+| read_only | No | Read-only root filesystem; defaults to false. Use named volumes for writable paths. |
 | strategy | No | rolling or recreate; defaults by volume use. |
 
 ## Secrets
@@ -151,6 +152,18 @@ Reference a secret from the config. It is mounted read-only at /run/secrets/db_p
 ~~~
 
 Existing containers keep their copy until they are redeployed. Each deployment records the secret versions it used, and rollback restores those exact values. Removing a secret removes its stored versions.
+
+## Container isolation
+
+Every container runs with a hardened baseline:
+
+- no-new-privileges, so setuid binaries cannot gain privileges;
+- all Linux capabilities dropped, with only CHOWN, DAC_OVERRIDE, FOWNER, FSETID, KILL, NET_BIND_SERVICE, SETGID, and SETUID re-added for compatibility;
+- a process limit of 512 by default; set resources.pids between 1 and 4096;
+- the runtime default seccomp profile and no privileged mode, host namespaces, devices, or extra capabilities;
+- a writable root filesystem by default. Set \`"read_only": true\` and use named volumes for paths that must be writable.
+
+Server configs also reject bind mounts and unknown runtime fields such as privileged, cap_add, or network_mode.
 
 ## Documentation versions
 

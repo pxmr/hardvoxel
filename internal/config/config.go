@@ -30,6 +30,13 @@ var restartPolicies = map[string]bool{
 
 var strategies = map[string]bool{"rolling": true, "recreate": true}
 
+const (
+	// DefaultPIDsLimit bounds process creation for every container.
+	DefaultPIDsLimit = 512
+	// MaxPIDsLimit is the largest process limit a config may request.
+	MaxPIDsLimit = 4096
+)
+
 // Config is a validated hardvoxel.json document.
 type Config struct {
 	Version  int                `json:"version"`
@@ -51,6 +58,7 @@ type Service struct {
 	Healthcheck   *Healthcheck      `json:"healthcheck,omitempty"`
 	Resources     *Resources        `json:"resources,omitempty"`
 	Strategy      string            `json:"strategy,omitempty"`
+	ReadOnly      bool              `json:"read_only,omitempty"`
 	UID           int               `json:"uid,omitempty"`
 	GID           int               `json:"gid,omitempty"`
 }
@@ -69,6 +77,7 @@ type Healthcheck struct {
 type Resources struct {
 	CPUs   *float64 `json:"cpus,omitempty"`
 	Memory string   `json:"memory,omitempty"`
+	PIDs   *int     `json:"pids,omitempty"`
 }
 
 // Capabilities describe what a target supports.
@@ -108,6 +117,7 @@ type rawService struct {
 	Healthcheck   *rawHealthcheck   `json:"healthcheck"`
 	Resources     *rawResources     `json:"resources"`
 	Strategy      *string           `json:"strategy"`
+	ReadOnly      bool              `json:"read_only"`
 	UID           *int              `json:"uid"`
 	GID           *int              `json:"gid"`
 }
@@ -124,6 +134,7 @@ type rawHealthcheck struct {
 type rawResources struct {
 	CPUs   *float64 `json:"cpus"`
 	Memory *string  `json:"memory"`
+	PIDs   *int     `json:"pids"`
 }
 
 // Parse decodes and validates a JSON document, optionally applying a named
@@ -446,6 +457,7 @@ func parseService(raw rawService, source, name string, options Options) (Service
 		Healthcheck:   healthcheck,
 		Resources:     resources,
 		Strategy:      strategy,
+		ReadOnly:      raw.ReadOnly,
 		UID:           uid,
 		GID:           gid,
 	}, nil
@@ -625,8 +637,8 @@ func parseResources(raw *rawResources, source, label string) (*Resources, error)
 	if raw == nil {
 		return nil, nil
 	}
-	if raw.CPUs == nil && raw.Memory == nil {
-		return nil, fail(source, label+" must set cpus or memory")
+	if raw.CPUs == nil && raw.Memory == nil && raw.PIDs == nil {
+		return nil, fail(source, label+" must set cpus, memory, or pids")
 	}
 	if raw.CPUs != nil && *raw.CPUs <= 0 {
 		return nil, fail(source, label+".cpus must be a positive number")
@@ -634,7 +646,10 @@ func parseResources(raw *rawResources, source, label string) (*Resources, error)
 	if raw.Memory != nil && !memoryRE.MatchString(*raw.Memory) {
 		return nil, fail(source, label+`.memory must look like "256m" or "1g"`)
 	}
-	return &Resources{CPUs: raw.CPUs, Memory: deref(raw.Memory)}, nil
+	if raw.PIDs != nil && (*raw.PIDs < 1 || *raw.PIDs > MaxPIDsLimit) {
+		return nil, fail(source, fmt.Sprintf("%s.pids must be an integer between 1 and %d", label, MaxPIDsLimit))
+	}
+	return &Resources{CPUs: raw.CPUs, Memory: deref(raw.Memory), PIDs: raw.PIDs}, nil
 }
 
 func deref(value *string) string {

@@ -43,6 +43,43 @@ func TestParseValidConfig(t *testing.T) {
 	}
 }
 
+func TestParseIsolationOptions(t *testing.T) {
+	document := `{"project":"my-app","services":{"web":{
+	  "image":"nginx:1.27-alpine",
+	  "read_only":true,
+	  "resources":{"pids":128}
+	}}}`
+	parsed, err := Parse([]byte(document), "hardvoxel.json", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := parsed.Services["web"]
+	if !service.ReadOnly || service.Resources == nil || service.Resources.PIDs == nil || *service.Resources.PIDs != 128 {
+		t.Fatalf("service = %#v", service)
+	}
+	for _, pids := range []string{"0", "-1", "4097"} {
+		document := `{"project":"my-app","services":{"web":{"image":"nginx","resources":{"pids":` + pids + `}}}}`
+		if _, err := Parse([]byte(document), "config", Options{}); err == nil || !strings.Contains(err.Error(), "pids must be an integer") {
+			t.Fatalf("pids %s error = %v", pids, err)
+		}
+	}
+}
+
+func TestParseRejectsDangerousRuntimeOptions(t *testing.T) {
+	for _, field := range []string{
+		`"privileged":true`,
+		`"cap_add":["NET_ADMIN"]`,
+		`"network_mode":"host"`,
+		`"pid":"host"`,
+		`"devices":["/dev/kmsg:/dev/kmsg"]`,
+	} {
+		document := `{"project":"my-app","services":{"web":{"image":"nginx",` + field + `}}}`
+		if _, err := Parse([]byte(document), "config", Options{}); err == nil {
+			t.Fatalf("expected %s to be rejected", field)
+		}
+	}
+}
+
 func TestParseRejectsUnknownField(t *testing.T) {
 	document := `{"project":"my-app","services":{"web":{"image":"nginx","extra":true}}}`
 	if _, err := Parse([]byte(document), "config", Options{}); err == nil {

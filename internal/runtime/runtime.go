@@ -76,24 +76,38 @@ type Mount struct {
 
 // Container is the input to create.
 type Container struct {
-	Name    string
-	Image   string
-	Network string
-	Aliases []string
-	Labels  map[string]string
-	Env     map[string]string
-	Volumes []string
-	Ports   []string
-	Restart string
-	CPUs    *float64
-	Memory  string
-	Mounts  []Mount
+	Name            string
+	Image           string
+	Network         string
+	Aliases         []string
+	Labels          map[string]string
+	Env             map[string]string
+	Volumes         []string
+	Ports           []string
+	Restart         string
+	CPUs            *float64
+	Memory          string
+	SecurityOptions []string
+	CapDrop         []string
+	CapAdd          []string
+	PIDsLimit       *int
+	ReadOnly        bool
+	Mounts          []Mount
+}
+
+func sortedCopy(values []string) []string {
+	copied := append([]string(nil), values...)
+	sort.Strings(copied)
+	return copied
 }
 
 // BuildCreateArgs builds deterministic runtime CLI arguments.
 func BuildCreateArgs(container Container) ([]string, error) {
 	if container.Name == "" || container.Image == "" || container.Network == "" {
 		return nil, &Error{Code: "failed", Message: "container name, image, and network are required"}
+	}
+	if container.PIDsLimit != nil && *container.PIDsLimit <= 0 {
+		return nil, &Error{Code: "failed", Message: "container pids limit must be positive"}
 	}
 	args := []string{"create", "--name", container.Name}
 	labelKeys := make([]string, 0, len(container.Labels))
@@ -113,6 +127,21 @@ func BuildCreateArgs(container Container) ([]string, error) {
 		restart = "unless-stopped"
 	}
 	args = append(args, "--restart", restart)
+	for _, option := range sortedCopy(container.SecurityOptions) {
+		args = append(args, "--security-opt", option)
+	}
+	for _, capability := range sortedCopy(container.CapDrop) {
+		args = append(args, "--cap-drop", capability)
+	}
+	for _, capability := range sortedCopy(container.CapAdd) {
+		args = append(args, "--cap-add", capability)
+	}
+	if container.PIDsLimit != nil {
+		args = append(args, "--pids-limit", strconv.Itoa(*container.PIDsLimit))
+	}
+	if container.ReadOnly {
+		args = append(args, "--read-only")
+	}
 	envKeys := make([]string, 0, len(container.Env))
 	for key := range container.Env {
 		envKeys = append(envKeys, key)

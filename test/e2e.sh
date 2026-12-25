@@ -57,6 +57,7 @@ cleanup() {
   mapfile -t ids < <("$RUNTIME" ps -aq --filter "label=hardvoxel.project=$PROJECT_B" 2>/dev/null)
   [[ ${#ids[@]} -gt 0 ]] && "$RUNTIME" rm -f "${ids[@]}" >/dev/null 2>&1
   "$RUNTIME" network rm "hv-$PROJECT_A" "hv-$PROJECT_B" >/dev/null 2>&1
+  "$RUNTIME" volume rm "$PROJECT_B-cache" "$PROJECT_B-run" >/dev/null 2>&1
   [[ -n "$DAEMON_PID" ]] && kill "$DAEMON_PID" 2>/dev/null
   [[ -n "$CADDY_PID" ]] && kill "$CADDY_PID" 2>/dev/null
   wait 2>/dev/null
@@ -161,6 +162,27 @@ assert_missing() {
   [[ "$(route_status "$1")" == "404" ]] || die "expected 404 for $1"
 }
 
+assert_hardening() {
+  local project="$1" pids="$2" readonly="$3" container
+  container="$("$RUNTIME" ps -q --filter "label=hardvoxel.project=$project" --filter label=hardvoxel.service=web | head -n 1)"
+  [[ -n "$container" ]] || die "container for $project was not created"
+  "$RUNTIME" inspect "$container" | python3 -c '
+import json, sys
+host = json.load(sys.stdin)[0]["HostConfig"]
+expected_pids = int(sys.argv[1])
+expected_readonly = sys.argv[2] == "true"
+if int(host.get("PidsLimit") or 0) != expected_pids:
+    raise SystemExit("pids limit = %s, want %s" % (host.get("PidsLimit"), expected_pids))
+options = host.get("SecurityOpt") or []
+if not any("no-new-privileges" in str(option) for option in options):
+    raise SystemExit(f"missing no-new-privileges: {options}")
+if bool(host.get("Privileged")):
+    raise SystemExit("container is privileged")
+if bool(host.get("ReadonlyRootfs")) != expected_readonly:
+    raise SystemExit("readonly root = %s, want %s" % (host.get("ReadonlyRootfs"), expected_readonly))
+' "$pids" "$readonly" || die "container hardening check failed for $project"
+}
+
 start_daemon
 export HARDVOXEL_CONFIG="$BASE/cli.json"
 
@@ -191,7 +213,14 @@ cat >"$BASE/beta.json" <<JSON
 {
   "version": 1,
   "project": "$PROJECT_B",
-  "services": { "web": { "image": "nginx:1.27-alpine", "domain": "b.test", "port": 80 } }
+  "services": { "web": {
+    "image": "nginx:1.27-alpine",
+    "domain": "b.test",
+    "port": 80,
+    "read_only": true,
+    "resources": {"pids": 256},
+    "volumes": ["$PROJECT_B-cache:/var/cache/nginx", "$PROJECT_B-run:/run"]
+  } }
 }
 JSON
 
@@ -213,10 +242,12 @@ CONTAINER="$("$RUNTIME" ps -q --filter "label=hardvoxel.project=$PROJECT_A" --fi
   die "secret file was not mounted"
 [[ "$("$RUNTIME" exec "$CONTAINER" printenv DB_PASSWORD)" == "s3cret" ]] ||
   die "secret environment variable was not set"
+assert_hardening "$PROJECT_A" 512 false
 
 cli up --config "$BASE/beta.json" --server e2e >/dev/null
 assert_ok a.test
 assert_ok b.test
+assert_hardening "$PROJECT_B" 256 true
 
 cli up --config "$BASE/app-a.json" --server e2e >/dev/null
 assert_ok b.test

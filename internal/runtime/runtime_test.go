@@ -37,6 +37,7 @@ func TestNormalizePublish(t *testing.T) {
 
 func TestBuildCreateArgs(t *testing.T) {
 	cpus := 0.5
+	pids := 512
 	args, err := BuildCreateArgs(Container{
 		Name:    "hv-my-app-web-12345678",
 		Image:   "nginx:1.27-alpine",
@@ -46,12 +47,17 @@ func TestBuildCreateArgs(t *testing.T) {
 			"hardvoxel.service": "web",
 			"hardvoxel.project": "my-app",
 		},
-		Env:     map[string]string{"B": "2", "A": "1"},
-		Volumes: []string{"data:/data"},
-		Ports:   []string{"127.0.0.1:8080:80"},
-		CPUs:    &cpus,
-		Memory:  "256m",
-		Mounts:  []Mount{{Source: "/tmp/secret", Target: "/run/secrets/db"}},
+		Env:             map[string]string{"B": "2", "A": "1"},
+		Volumes:         []string{"data:/data"},
+		Ports:           []string{"127.0.0.1:8080:80"},
+		CPUs:            &cpus,
+		Memory:          "256m",
+		SecurityOptions: []string{"no-new-privileges:true"},
+		CapDrop:         []string{"ALL"},
+		CapAdd:          []string{"SETUID", "CHOWN"},
+		PIDsLimit:       &pids,
+		ReadOnly:        true,
+		Mounts:          []Mount{{Source: "/tmp/secret", Target: "/run/secrets/db"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -63,6 +69,12 @@ func TestBuildCreateArgs(t *testing.T) {
 		"--network", "hv-my-app",
 		"--network-alias", "hv-my-app-web",
 		"--restart", "unless-stopped",
+		"--security-opt", "no-new-privileges:true",
+		"--cap-drop", "ALL",
+		"--cap-add", "CHOWN",
+		"--cap-add", "SETUID",
+		"--pids-limit", "512",
+		"--read-only",
 		"--env", "A=1",
 		"--env", "B=2",
 		"--volume", "data:/data",
@@ -93,6 +105,13 @@ func (f *fakeRunner) Run(ctx context.Context, name string, args []string, stdout
 		_, _ = io.WriteString(stderr, f.stderr)
 	}
 	return f.err
+}
+
+func TestBuildCreateArgsRejectsInvalidPIDsLimit(t *testing.T) {
+	pids := 0
+	if _, err := BuildCreateArgs(Container{Name: "hv-test", Image: "nginx", Network: "hv-test", PIDsLimit: &pids}); err == nil {
+		t.Fatal("expected an error")
+	}
 }
 
 func TestCLIUsesInjectedRunner(t *testing.T) {

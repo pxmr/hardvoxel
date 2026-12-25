@@ -760,6 +760,33 @@ func TestRollbackRestoresSecretVersions(t *testing.T) {
 	}
 }
 
+func TestApplyRejectsUnsafeRuntimeOptions(t *testing.T) {
+	server := newTestServer(t)
+	token := createToken(t, server, []string{"deploy", "read"})
+	for _, tc := range []struct {
+		key   string
+		value any
+	}{
+		{"privileged", true},
+		{"cap_add", []string{"NET_ADMIN"}},
+		{"network_mode", "host"},
+		{"pid", "host"},
+		{"devices", []string{"/dev/kmsg:/dev/kmsg"}},
+		{"volumes", []string{"./host:/host"}},
+	} {
+		spec := map[string]any{
+			"version": 1, "project": "my-app",
+			"services": map[string]any{"web": map[string]any{
+				"image": "nginx", "domain": "app.example.com", "port": 80, tc.key: tc.value,
+			}},
+		}
+		status, data := request(t, http.MethodPost, server.api.URL+"/v1/projects/my-app/apply", spec, token)
+		if status != http.StatusBadRequest {
+			t.Fatalf("%s status = %d: %s", tc.key, status, data)
+		}
+	}
+}
+
 func TestPreviews(t *testing.T) {
 	server := newTestServer(t)
 	token := createToken(t, server, []string{"deploy", "read"})

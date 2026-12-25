@@ -65,6 +65,12 @@ Caddy/TLS. Local configs may use explicit `ports` and bind mounts; daemon config
 `port` for HTTP services and named volumes. `hardvoxel login` switches to a server; `hardvoxel server
 use local` switches back. Delete `.hardvoxel/` to reset local deployments.
 
+Every container runs with `no-new-privileges`, a dropped capability set with only the minimal
+compatibility baseline re-added, and a process limit (512 by default). Server configs reject bind
+mounts and cannot request privileged mode, host namespaces, devices, or extra capabilities. Set
+`"read_only": true` with named volumes for an immutable root filesystem, and use `resources.pids`
+to adjust the process limit (up to 4096).
+
 ### Environments
 
 `hardvoxel.json` can define named overlays under `environments`. Overlays deep-merge into the base

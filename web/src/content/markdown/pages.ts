@@ -114,9 +114,9 @@ Secret values are 0600 files under /var/lib/hardvoxel/secrets. Containers receiv
 - The container runtime, host, and network.
 - Secrets, backups, upgrades, and the rollback window.
 
-## Docker is your boundary
+## Container isolation
 
-Container isolation, image trust, and host hardening are Docker and operating-system concerns. The daemon has the effective privileges of the Docker socket.
+Every container drops all Linux capabilities except a minimal compatibility baseline (CHOWN, DAC_OVERRIDE, FOWNER, FSETID, KILL, NET_BIND_SERVICE, SETGID, SETUID), runs with no-new-privileges and the runtime default seccomp profile, and has a process limit (512 by default, up to 4096). Server configs reject bind mounts, privileged mode, host namespaces, devices, extra capabilities, and unknown runtime fields. Image trust, kernel security, and host hardening remain operating-system concerns; the daemon has the effective privileges of the Docker socket.
 
 ## Report a vulnerability
 

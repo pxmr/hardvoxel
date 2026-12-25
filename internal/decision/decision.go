@@ -31,11 +31,29 @@ type DomainConflict struct {
 	Project string
 }
 
+// baselineCapabilities are the only Linux capabilities added back after
+// dropping all others. They keep ordinary root-run images functional while
+// removing NET_RAW, MKNOD, SYS_CHROOT, SETFCAP, SETPCAP, and AUDIT_WRITE.
+var baselineCapabilities = []string{
+	"CHOWN",
+	"DAC_OVERRIDE",
+	"FOWNER",
+	"FSETID",
+	"KILL",
+	"NET_BIND_SERVICE",
+	"SETGID",
+	"SETUID",
+}
+
 // BuildContainer turns a service spec into a runtime create request.
 func BuildContainer(project, serviceName, deploymentID string, service config.Service, env map[string]string, mounts []runtime.Mount) runtime.Container {
 	ports := append([]string{}, service.Ports...)
 	for _, port := range LoopbackPorts(service) {
 		ports = append(ports, "127.0.0.1::"+strconv.Itoa(port))
+	}
+	pidsLimit := config.DefaultPIDsLimit
+	if service.Resources != nil && service.Resources.PIDs != nil {
+		pidsLimit = *service.Resources.PIDs
 	}
 
 	container := runtime.Container{
@@ -48,11 +66,16 @@ func BuildContainer(project, serviceName, deploymentID string, service config.Se
 			"hardvoxel.service":    serviceName,
 			"hardvoxel.deployment": deploymentID,
 		},
-		Env:     env,
-		Volumes: service.Volumes,
-		Ports:   ports,
-		Restart: service.Restart,
-		Mounts:  mounts,
+		Env:             env,
+		Volumes:         service.Volumes,
+		Ports:           ports,
+		Restart:         service.Restart,
+		SecurityOptions: []string{"no-new-privileges:true"},
+		CapDrop:         []string{"ALL"},
+		CapAdd:          append([]string(nil), baselineCapabilities...),
+		PIDsLimit:       &pidsLimit,
+		ReadOnly:        service.ReadOnly,
+		Mounts:          mounts,
 	}
 	if service.Resources != nil {
 		container.CPUs = service.Resources.CPUs

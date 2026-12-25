@@ -202,9 +202,9 @@ token create/list/revoke/rotate, audit, volume deletion, backup, and restore.
 There is no `admin` API scope. Following OWASP's management-endpoint guidance, the management
 surface stays off the public internet.
 
-`deploy` is still high-trust: it can run arbitrary containers. The real boundary is container
-isolation, which is future work. A deploy token cannot create tokens or delete volumes through the
-API.
+`deploy` is still high-trust: it can run arbitrary prebuilt images. Containers receive the
+hardening baseline described under Security. A deploy token cannot create tokens, read the audit
+log, or delete volumes through the API.
 
 ### Token format
 
@@ -536,8 +536,16 @@ upgrade has no application downtime. The control-plane API is unavailable for th
 - Tokens are high-entropy, hashed at rest, scoped, expiring, revocable, and shown once. Plaintext is
   never logged.
 - The HTTPS API exposes only `deploy` and `read` scopes. Token management and audit are local-only.
-- A `deploy` token is high-trust: it can run arbitrary containers. Container isolation is future
-  work; API scopes do not change that.
+- Every container runs with `no-new-privileges:true`, all Linux capabilities dropped, and only
+  `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `FSETID`, `KILL`, `NET_BIND_SERVICE`, `SETGID`, and `SETUID`
+  re-added. It also gets a process limit (512 by default, configurable up to 4096).
+- Deploy configs reject privileged mode, host namespaces, devices, extra capabilities, bind mounts
+  on server targets, and unknown runtime fields. Containers use the runtime's default seccomp
+  profile. The root filesystem is writable by default; `read_only: true` makes it immutable.
+- A `deploy` token remains high-trust: it can choose any prebuilt image, publish ports, request
+  resources, and run code inside the sandbox. Isolation narrows the host attack surface; it does
+  not make an untrusted image safe.
+- API scopes do not change container isolation.
 - V1 has no user accounts, passwords, or sessions.
 - SSH is the break-glass path for install, upgrade, token recovery, and host-level work. It
   inherits the host's SSH authentication, including MFA if configured. Upgrades use
@@ -564,6 +572,24 @@ upgrade has no application downtime. The control-plane API is unavailable for th
   key is not a v1 claim.
 - Secret values are never returned by the CLI or API, and never logged.
 - The installer pins the Caddy version and verifies its checksum.
+
+### Container isolation
+
+The config schema is an allowlist and rejects unknown fields. It cannot request privileged mode,
+host PID/IPC/network namespaces, devices, extra capabilities, or bind mounts on server targets.
+
+`decision.BuildContainer` applies the runtime baseline to every created container:
+
+- `--security-opt no-new-privileges:true`;
+- `--cap-drop ALL`, then `--cap-add` for the minimal compatibility set `CHOWN`, `DAC_OVERRIDE`,
+  `FOWNER`, `FSETID`, `KILL`, `NET_BIND_SERVICE`, `SETGID`, `SETUID`;
+- `--pids-limit 512` by default, overridable with `resources.pids` up to `4096`;
+- the runtime default seccomp profile and per-project network;
+- optional `--read-only`; writable paths use named volumes.
+
+The daemon remains root-equivalent through the container runtime socket. This baseline reduces the
+impact of a malicious image or leaked deploy token, but image trust, kernel security, and host
+hardening remain operator responsibilities.
 
 ## Multi-server path
 
@@ -635,4 +661,3 @@ replace the node proxy. Shared storage across machines is not promised.
 - How much of the existing `hardvoxel.json` schema survives the move to daemon-managed state.
 - Rootless runtime support. Rootful Docker is the v1 assumption.
 - Rate-limit and audit-retention policy.
-- How to constrain `deploy` tokens further with container isolation.

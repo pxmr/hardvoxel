@@ -77,7 +77,8 @@ function SecurityPage() {
             <p>
               Failed authentication is rate-limited. Authentication failures, token changes,
               deployments, and volume deletion are written to a local audit log. A deploy token is
-              high-trust: it can run arbitrary containers.
+              high-trust: it can deploy prebuilt images, but cannot request privileged mode, host
+              namespaces, devices, bind mounts, or extra capabilities.
             </p>
           </div>
 
@@ -106,12 +107,22 @@ function SecurityPage() {
             <li>Secrets, backups, upgrades, and the rollback window.</li>
           </ul>
 
-          <h2 className="display mt-16 text-3xl">Docker is your boundary</h2>
-          <p className="mt-6 text-sm text-muted-foreground">
-            Container isolation, image trust, and host hardening are Docker and operating-system
-            concerns. The daemon has the effective privileges of the Docker socket. Run it only on a
-            dedicated server you control.
-          </p>
+          <h2 className="display mt-16 text-3xl">Container isolation</h2>
+          <div className="mt-6 space-y-5 text-sm text-muted-foreground">
+            <p>
+              Every container drops all Linux capabilities except a minimal compatibility baseline,
+              runs with no-new-privileges and the runtime default seccomp profile, and has a process
+              limit (512 by default, up to 4096). Server configs reject bind mounts, privileged
+              mode, host namespaces, devices, extra capabilities, and unknown runtime fields.
+            </p>
+            <p>
+              The root filesystem is writable by default; set{" "}
+              <code className="font-mono text-foreground">read_only</code> and use named volumes for
+              writable paths. Image trust, kernel security, and host hardening remain
+              operating-system concerns. The daemon has the effective privileges of the Docker
+              socket, so run it only on a dedicated server you control.
+            </p>
+          </div>
 
           <h2 className="display mt-16 text-3xl">Report a vulnerability</h2>
           <p className="mt-6 text-sm text-muted-foreground">
