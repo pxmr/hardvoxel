@@ -573,6 +573,80 @@ func TestAdminTokensDoNotLeakPlaintextAndRevocation(t *testing.T) {
 	}
 }
 
+func TestAdminSecretRotate(t *testing.T) {
+	server := newTestServer(t)
+	token := createToken(t, server, []string{"deploy", "read"})
+	status, _ := request(t, http.MethodPut, server.admin.URL+"/v1/admin/secrets/my-app/db_password",
+		map[string]string{"value": "old"}, "")
+	if status != http.StatusOK {
+		t.Fatalf("set status = %d", status)
+	}
+	spec := map[string]any{
+		"version": 1, "project": "my-app",
+		"services": map[string]any{"web": map[string]any{
+			"image": "nginx", "domain": "app.example.com", "port": 80, "secrets": []string{"db_password"},
+		}},
+	}
+	status, data := request(t, http.MethodPost, server.api.URL+"/v1/projects/my-app/apply", spec, token)
+	if status != http.StatusAccepted {
+		t.Fatalf("apply status = %d: %s", status, data)
+	}
+	var applied struct {
+		DeploymentID string `json:"deployment_id"`
+	}
+	_ = json.Unmarshal(data, &applied)
+	waitDeployment(t, server, applied.DeploymentID, token)
+
+	secretPath := filepath.Join(server.dir, "secrets", "my-app", "db_password")
+	status, data = request(t, http.MethodPost, server.admin.URL+"/v1/admin/secrets/my-app/db_password/rotate",
+		map[string]any{"value": "new", "restart": false}, "")
+	if status != http.StatusOK {
+		t.Fatalf("rotate status = %d: %s", status, data)
+	}
+	if value, err := os.ReadFile(secretPath); err != nil || string(value) != "new" {
+		t.Fatalf("secret = %q, err = %v", value, err)
+	}
+
+	status, data = request(t, http.MethodPost, server.admin.URL+"/v1/admin/secrets/my-app/db_password/rotate",
+		map[string]any{"value": "newer", "restart": true}, "")
+	if status != http.StatusOK {
+		t.Fatalf("rotate restart status = %d: %s", status, data)
+	}
+	var rotated struct {
+		Restarted    bool   `json:"restarted"`
+		DeploymentID string `json:"deployment_id"`
+	}
+	if err := json.Unmarshal(data, &rotated); err != nil {
+		t.Fatal(err)
+	}
+	if !rotated.Restarted || rotated.DeploymentID == "" || rotated.DeploymentID == applied.DeploymentID {
+		t.Fatalf("rotate response = %#v", rotated)
+	}
+	waitDeployment(t, server, rotated.DeploymentID, token)
+	if value, err := os.ReadFile(secretPath); err != nil || string(value) != "newer" {
+		t.Fatalf("secret = %q, err = %v", value, err)
+	}
+
+	status, _ = request(t, http.MethodPost, server.admin.URL+"/v1/admin/secrets/my-app/missing/rotate",
+		map[string]any{"value": "x"}, "")
+	if status != http.StatusNotFound {
+		t.Fatalf("missing secret status = %d", status)
+	}
+	status, _ = request(t, http.MethodPost, server.admin.URL+"/v1/admin/secrets/other-app/db_password/rotate",
+		map[string]any{"value": "x", "restart": true}, "")
+	if status != http.StatusNotFound {
+		t.Fatalf("other missing secret status = %d", status)
+	}
+	if status, _ := request(t, http.MethodPost, server.api.URL+"/v1/projects/my-app/stop", nil, token); status != http.StatusOK {
+		t.Fatalf("stop status = %d", status)
+	}
+	status, _ = request(t, http.MethodPost, server.admin.URL+"/v1/admin/secrets/my-app/db_password/rotate",
+		map[string]any{"value": "newest", "restart": true}, "")
+	if status != http.StatusConflict {
+		t.Fatalf("stopped project restart status = %d", status)
+	}
+}
+
 func TestAdminSecretPermissions(t *testing.T) {
 	server := newTestServer(t)
 	_, _ = request(t, http.MethodPut, server.admin.URL+"/v1/admin/secrets/my-app/db_password", map[string]string{"value": "s3cret"}, "")

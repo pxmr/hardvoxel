@@ -323,6 +323,72 @@ func TestLocalTargetStopDeploymentsRollbackAndLogs(t *testing.T) {
 	}
 }
 
+func runCLIWithInput(t *testing.T, runner interface {
+	Run(context.Context, string, []string, io.Writer, io.Writer) error
+}, input string, args ...string) (string, error) {
+	t.Helper()
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(writer, input); err != nil {
+		t.Fatal(err)
+	}
+	_ = writer.Close()
+	previous := os.Stdin
+	os.Stdin = reader
+	defer func() {
+		os.Stdin = previous
+		_ = reader.Close()
+	}()
+	return runCLIWithRunner(t, runner, args...)
+}
+
+func TestLocalTargetSecretRotateRestart(t *testing.T) {
+	configPath := writeLocalConfig(t, `{
+	  "project": "my-app",
+	  "services": {"web": {"image": "nginx:1.27-alpine", "ports": ["8080:80"], "secrets": ["db_password"]}}
+	}`)
+	stateDir := filepath.Join(filepath.Dir(configPath), ".hardvoxel")
+	if err := os.MkdirAll(filepath.Join(stateDir, "secrets", "my-app"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	secretPath := filepath.Join(stateDir, "secrets", "my-app", "db_password")
+	if err := os.WriteFile(secretPath, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HARDVOXEL_CONFIG", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("HARDVOXEL_URL", "")
+	t.Setenv("HARDVOXEL_TOKEN", "")
+	docker := newLocalDocker()
+	if _, err := runCLIWithRunner(t, docker, "up", "--config", configPath); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runCLIWithInput(t, docker, "new\n",
+		"secret", "rotate", "db_password", "--restart", "--project", "my-app", "--config", configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "Rotated db_password for my-app") || !strings.Contains(out, "Restarting my-app") {
+		t.Fatalf("rotate output = %q", out)
+	}
+	if data, err := os.ReadFile(secretPath); err != nil || string(data) != "new" {
+		t.Fatalf("secret = %q, err = %v", data, err)
+	}
+	out, err = runCLIWithRunner(t, docker, "deployments", "my-app", "--config", configPath, "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var list struct {
+		Deployments []struct {
+			Status string `json:"status"`
+		} `json:"deployments"`
+	}
+	if err := json.Unmarshal([]byte(out), &list); err != nil || len(list.Deployments) < 2 {
+		t.Fatalf("deployments = %q, err = %v", out, err)
+	}
+}
+
 func TestServerTargetRejectsBindMounts(t *testing.T) {
 	configPath := writeLocalConfig(t, `{
 	  "project": "my-app",

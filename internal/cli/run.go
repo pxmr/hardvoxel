@@ -103,6 +103,7 @@ Usage:
   hardvoxel admin audit [--limit 100]
   hardvoxel admin volume rm <name> --project <name> --yes
   hardvoxel secret set <name> [--project <name>] [--ssh <target>]
+  hardvoxel secret rotate <name> [--restart] [--project <name>] [--ssh <target>]
   hardvoxel secret list [--project <name>] [--ssh <target>]
   hardvoxel secret rm <name> [--project <name>] [--ssh <target>]
   hardvoxel help
@@ -114,6 +115,7 @@ Options:
   --json                    Machine-readable output
   --project <name>          Project for logs/status
   --force                   Redeploy even when the spec is unchanged
+  --restart                 Restart the project after rotating a secret
   --follow / --no-follow    Follow logs (default: follow)
   --ssh <target>            SSH target for admin and secret commands
   --admin-socket <path>     Local admin socket (default: ` + defaultAdminSocket + `)

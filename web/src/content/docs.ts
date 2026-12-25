@@ -87,7 +87,7 @@ local state.
 - \`rollback <id>\`: deploy an older snapshot as the new current version.
 - stop: stop the project's containers and keep its state.
 - down: stop and remove the project's containers and network.
-- secret set|list|rm: manage project secrets on the server, locally or with --ssh.
+- secret set|rotate|list|rm: manage project secrets on the server, locally or with --ssh.
 - admin token|audit|volume: manage tokens, audit events, and volumes.
 
 ## Configuration

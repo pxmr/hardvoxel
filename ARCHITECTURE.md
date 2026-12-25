@@ -277,16 +277,17 @@ This lets a non-root container read its own secret without exposing the master f
 
 ### Management
 
-- Local admin socket, optionally over SSH: `hardvoxel secret set/list/rm`.
-- `set` prompts with hidden input; there is no `--value` flag. Automation uses stdin.
+- Local admin socket, optionally over SSH: `hardvoxel secret set|rotate|list|rm`.
+- `set` and `rotate` prompt with hidden input; there is no `--value` flag. Automation uses stdin.
+- `rotate --restart` replaces an existing secret and starts a new deployment from the current snapshot so containers pick up the new value.
 - `list` shows names and modification times, never values.
 - A missing secret fails the deploy before the old version is touched.
 - Secret names may appear in audit logs; values never do.
 
 ### Rotation and rollback
 
-- `secret set` replaces the value atomically.
-- Existing containers keep the old value until they are redeployed.
+- `secret set` replaces the value atomically; `secret rotate` requires an existing secret and updates it atomically.
+- Existing containers keep the old value until they are redeployed; `secret rotate --restart` starts a new deployment from the current snapshot.
 - V1 has no secret versioning. Rollback restores the container spec and secret references, and
   resolves the current values. This is documented, Kubernetes-style behavior.
 

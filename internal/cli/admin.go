@@ -309,8 +309,8 @@ func secretCommand(ctx context.Context, args []string, flags Flags, out io.Write
 		return fmt.Errorf("usage: hardvoxel secret set|list|rm")
 	}
 	action := args[0]
-	if action != "set" && action != "list" && action != "rm" {
-		return fmt.Errorf("usage: hardvoxel secret set|list|rm")
+	if action != "set" && action != "list" && action != "rm" && action != "rotate" {
+		return fmt.Errorf("usage: hardvoxel secret set|rotate|list|rm")
 	}
 	hasLocal := fileExists(flags.AdminSocket)
 	ssh, err := sshTarget(flags)
@@ -361,6 +361,22 @@ func secretCommand(ctx context.Context, args []string, flags Flags, out io.Write
 				return fmt.Errorf("usage: hardvoxel secret rm <name>")
 			}
 			remote = append(remote, args[1])
+		case "rotate":
+			if len(args) < 2 {
+				return fmt.Errorf("usage: hardvoxel secret rotate <name>")
+			}
+			value, err := PromptHidden("New secret "+args[1]+": ", true)
+			if err != nil {
+				return err
+			}
+			if value == "" {
+				return fmt.Errorf("secret value is required")
+			}
+			remote = append(remote, args[1])
+			if flags.Restart {
+				remote = append(remote, "--restart")
+			}
+			stdin = strings.NewReader(value)
 		}
 		remote = append(remote, "--project", project)
 		appendJSONFlag(&remote, flags.JSON)
@@ -436,8 +452,36 @@ func secretCommand(ctx context.Context, args []string, flags Flags, out io.Write
 		}
 		fmt.Fprintf(out, "Removed %s from %s\n", args[1], project)
 		return nil
+	case "rotate":
+		if len(args) < 2 {
+			return fmt.Errorf("usage: hardvoxel secret rotate <name>")
+		}
+		value, err := PromptHidden("New secret "+args[1]+": ", true)
+		if err != nil {
+			return err
+		}
+		if value == "" {
+			return fmt.Errorf("secret value is required")
+		}
+		data, err := client.Do(ctx, http.MethodPost, base+"/"+url.PathEscape(args[1])+"/rotate",
+			map[string]any{"value": value, "restart": flags.Restart})
+		if err != nil {
+			return err
+		}
+		if flags.JSON {
+			return printRawJSON(out, data)
+		}
+		var result struct {
+			DeploymentID string `json:"deployment_id"`
+		}
+		_ = json.Unmarshal(data, &result)
+		fmt.Fprintf(out, "Rotated %s for %s\n", args[1], project)
+		if result.DeploymentID != "" {
+			fmt.Fprintf(out, "Restarting %s: %s\n", project, result.DeploymentID)
+		}
+		return nil
 	default:
-		return fmt.Errorf("usage: hardvoxel secret set|list|rm")
+		return fmt.Errorf("usage: hardvoxel secret set|rotate|list|rm")
 	}
 }
 

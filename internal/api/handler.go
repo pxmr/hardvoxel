@@ -635,6 +635,62 @@ func (h *Handler) handleAdmin(w http.ResponseWriter, r *http.Request, parts []st
 		return nil
 	}
 
+	if r.Method == http.MethodPost && len(parts) == 6 && parts[0] == "v1" && parts[1] == "admin" && parts[2] == "secrets" && parts[5] == "rotate" {
+		project, name := parts[3], parts[4]
+		if _, err := h.Secrets.Read(project, name); err != nil {
+			return err
+		}
+		data, err := readBody(r)
+		if err != nil {
+			return err
+		}
+		var body struct {
+			Value   string `json:"value"`
+			Restart bool   `json:"restart"`
+		}
+		if err := decodeJSON(data, &body); err != nil {
+			return err
+		}
+		if _, err := h.Secrets.Set(project, name, body.Value); err != nil {
+			return err
+		}
+		result := map[string]any{"saved": true, "name": name, "restarted": false}
+		detail := ""
+		if body.Restart {
+			record, err := h.State.GetProject(project)
+			if err != nil {
+				return err
+			}
+			if record == nil || record.CurrentDeploymentID == nil {
+				return fail(http.StatusConflict, "project has no succeeded deployment to restart")
+			}
+			if record.StoppedAt != nil {
+				return fail(http.StatusConflict, "project is stopped")
+			}
+			current, err := h.State.GetDeployment(*record.CurrentDeploymentID)
+			if err != nil {
+				return err
+			}
+			if current == nil || current.Status != "succeeded" {
+				return fail(http.StatusConflict, "project has no succeeded deployment to restart")
+			}
+			deployment, err := h.State.CreateDeployment(project, current.Spec)
+			if errors.Is(err, state.ErrDeploymentInProgress) {
+				return fail(http.StatusConflict, "a deployment is already in progress for this project")
+			}
+			if err != nil {
+				return err
+			}
+			h.deployAsync(project, current.Spec, deployment.ID, current.ImageDigests)
+			result["restarted"] = true
+			result["deployment_id"] = deployment.ID
+			detail = "restart:" + deployment.ID
+		}
+		h.audit(stringPtr("local-admin"), "secret.rotate", stringPtr(project+"/"+name), stringPtr(detail))
+		writeJSON(w, http.StatusOK, result, nil)
+		return nil
+	}
+
 	if r.Method == http.MethodGet && len(parts) == 4 && parts[0] == "v1" && parts[1] == "admin" && parts[2] == "secrets" {
 		items, err := h.Secrets.List(parts[3])
 		if err != nil {

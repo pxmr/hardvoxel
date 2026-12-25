@@ -167,6 +167,8 @@ Previously documented counterexamples:
   concurrent-command lock coverage, and server/context switching tests.
 - Added `hardvoxel init` starter-config generation with overwrite protection and
   JSON output, plus CLI tests.
+- Added `secret rotate --restart` with atomic secret replacement, current-snapshot
+  redeploy, audit logging, API and CLI tests.
 - Exposed `--retention-keep` and `--retention-days` on the daemon with flag
   validation tests and daemon `New`/`Close` lifecycle coverage.
 - Added CLI remote command tests (`up`, `status`, `deployments`, `logs`, `down`,
