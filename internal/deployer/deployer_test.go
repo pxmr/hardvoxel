@@ -118,19 +118,27 @@ func specFor(project, domain string) config.Config {
 
 func newTestDeployer(t *testing.T, runtimeClient runtime.Interface, routeIngress Ingress, health HealthCheck) (*Deployer, *state.Store) {
 	t.Helper()
+	client, store, _, _ := newTestDeployerWithRoots(t, runtimeClient, routeIngress, health)
+	return client, store
+}
+
+func newTestDeployerWithRoots(t *testing.T, runtimeClient runtime.Interface, routeIngress Ingress, health HealthCheck) (*Deployer, *state.Store, string, string) {
+	t.Helper()
 	store, err := state.Open(filepath.Join(t.TempDir(), "state.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { store.Close() })
+	secretRoot := filepath.Join(t.TempDir(), "secrets")
+	runRoot := filepath.Join(t.TempDir(), "run")
 	client, err := New(Options{
 		State: store, Runtime: runtimeClient, Ingress: routeIngress, HealthCheck: health,
-		SecretRoot: filepath.Join(t.TempDir(), "secrets"), SecretRunRoot: filepath.Join(t.TempDir(), "run"),
+		SecretRoot: secretRoot, SecretRunRoot: runRoot,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return client, store
+	return client, store, secretRoot, runRoot
 }
 
 func TestDeployRoutesAndRemovesOld(t *testing.T) {
@@ -522,6 +530,116 @@ func containsEvent(events []string, target string) bool {
 }
 
 func boolPtr(value bool) *bool { return &value }
+
+func writeTestSecret(t *testing.T, secretRoot string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(secretRoot, "my-app"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(secretRoot, "my-app", "db_password"), []byte("s3cret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func withSecret(spec config.Config) config.Config {
+	service := spec.Services["web"]
+	service.Secrets = []string{"db_password"}
+	service.EnvFromSecret = map[string]string{"DB_PASSWORD": "db_password"}
+	spec.Services["web"] = service
+	return spec
+}
+
+func TestSecretCopiesRemovedOnFailedDeploy(t *testing.T) {
+	runtimeClient := &fakeRuntime{containers: map[string][]runtime.ContainerInfo{}}
+	deployer, store, secretRoot, runRoot := newTestDeployerWithRoots(t, runtimeClient, nil,
+		func(context.Context, runtime.Interface, string, config.Service, string) error {
+			return errors.New("unhealthy")
+		})
+	writeTestSecret(t, secretRoot)
+	spec := withSecret(specFor("my-app", "app.example.com"))
+	deployment, err := store.ApplyProject("my-app", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := deployer.Deploy(context.Background(), "my-app", spec, deployment.ID, nil); err == nil {
+		t.Fatal("expected deploy failure")
+	}
+	copyDir := filepath.Join(runRoot, runtime.ContainerName("my-app", "web", deployment.ID))
+	if _, err := os.Stat(copyDir); !os.IsNotExist(err) {
+		t.Fatalf("secret copy directory still exists: err = %v", err)
+	}
+}
+
+func TestDownRemovesSecretCopies(t *testing.T) {
+	runtimeClient := &fakeRuntime{containers: map[string][]runtime.ContainerInfo{}}
+	deployer, store, secretRoot, runRoot := newTestDeployerWithRoots(t, runtimeClient, nil,
+		func(context.Context, runtime.Interface, string, config.Service, string) error { return nil })
+	writeTestSecret(t, secretRoot)
+	spec := withSecret(specFor("my-app", "app.example.com"))
+	deployment, err := store.ApplyProject("my-app", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := deployer.Deploy(context.Background(), "my-app", spec, deployment.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	name := runtime.ContainerName("my-app", "web", deployment.ID)
+	copyDir := filepath.Join(runRoot, name)
+	if _, err := os.Stat(copyDir); err != nil {
+		t.Fatalf("expected secret copy directory: %v", err)
+	}
+	runtimeClient.containers["my-app"] = []runtime.ContainerInfo{{
+		ID: "container-id", Name: "/" + name, Created: "2026-01-01T00:00:00Z",
+		State: &runtime.ContainerState{Running: boolPtr(true)},
+		Config: &runtime.ContainerConfig{Labels: map[string]string{
+			"hardvoxel.service":    "web",
+			"hardvoxel.deployment": deployment.ID,
+		}},
+	}}
+	if err := deployer.Down(context.Background(), "my-app"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(copyDir); !os.IsNotExist(err) {
+		t.Fatalf("secret copy directory still exists after down: err = %v", err)
+	}
+}
+
+func TestRecoverRemovesSecretCopiesFromFailedContainers(t *testing.T) {
+	runtimeClient := &fakeRuntime{containers: map[string][]runtime.ContainerInfo{}}
+	deployer, store, secretRoot, runRoot := newTestDeployerWithRoots(t, runtimeClient, nil,
+		func(context.Context, runtime.Interface, string, config.Service, string) error { return nil })
+	writeTestSecret(t, secretRoot)
+	spec := withSecret(specFor("my-app", "app.example.com"))
+	deployment, err := store.ApplyProject("my-app", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	message := "boom"
+	if err := store.UpdateDeployment(deployment.ID, "failed", &message); err != nil {
+		t.Fatal(err)
+	}
+	name := runtime.ContainerName("my-app", "web", deployment.ID)
+	if _, err := deployer.prepareSecretMounts("my-app", spec.Services["web"], name); err != nil {
+		t.Fatal(err)
+	}
+	copyDir := filepath.Join(runRoot, name)
+	runtimeClient.containers["my-app"] = []runtime.ContainerInfo{{
+		ID: "bad-id", Name: "/" + name, Created: "2026-01-01T00:00:00Z",
+		State: &runtime.ContainerState{Running: boolPtr(true)},
+		Config: &runtime.ContainerConfig{Labels: map[string]string{
+			"hardvoxel.deployment": deployment.ID,
+		}},
+	}}
+	if err := deployer.Recover(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !containsEvent(runtimeClient.events, "remove:bad-id") {
+		t.Fatalf("failed container was not removed: %#v", runtimeClient.events)
+	}
+	if _, err := os.Stat(copyDir); !os.IsNotExist(err) {
+		t.Fatalf("secret copy directory still exists after recovery: err = %v", err)
+	}
+}
 
 func TestSecretCopyPermissions(t *testing.T) {
 	root := t.TempDir()

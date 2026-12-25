@@ -159,6 +159,13 @@ func TestStartAndClose(t *testing.T) {
 	if err := d.Start(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+	info, err := os.Stat(adminSocket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o660 {
+		t.Fatalf("admin socket mode = %o", info.Mode().Perm())
+	}
 	address := d.APIAddr()
 	if address == nil {
 		t.Fatal("daemon did not bind an API listener")

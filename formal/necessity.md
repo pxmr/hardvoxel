@@ -163,6 +163,8 @@ Previously documented counterexamples:
 - Added CLI remote command tests (`up`, `status`, `deployments`, `logs`, `down`,
   `stop`, `rollback`, local admin/secret commands) and daemon `Start`/`Close`
   lifecycle coverage.
+- Added security tests for secret copy cleanup on failed deploy/down/recovery,
+  admin socket `0660` permissions, and token plaintext/revocation/expiry behavior.
 - Added recreate and two-project/two-service liveness model configurations.
 
 ## Coverage and dead-code pass

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pxmr/hardvoxel/internal/auth"
 	"github.com/pxmr/hardvoxel/internal/config"
 	"github.com/pxmr/hardvoxel/internal/deployer"
 	"github.com/pxmr/hardvoxel/internal/runtime"
@@ -515,6 +516,60 @@ func TestRateLimitsInvalidTokens(t *testing.T) {
 	status, _ := request(t, http.MethodGet, server.api.URL+"/v1/projects", nil, "hv_0000000000000000_bad")
 	if status != http.StatusTooManyRequests {
 		t.Fatalf("blocked status = %d", status)
+	}
+}
+
+func TestAdminTokensDoNotLeakPlaintextAndRevocation(t *testing.T) {
+	server := newTestServer(t)
+	status, data := request(t, http.MethodPost, server.admin.URL+"/v1/admin/tokens",
+		map[string]any{"name": "laptop", "scopes": []string{"read"}}, "")
+	if status != http.StatusCreated {
+		t.Fatalf("create status = %d: %s", status, data)
+	}
+	var created struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(data, &created); err != nil {
+		t.Fatal(err)
+	}
+	parts := strings.SplitN(strings.TrimPrefix(created.Token, "hv_"), "_", 2)
+	if len(parts) != 2 || !validTokenID(parts[0]) {
+		t.Fatalf("token format = %q", created.Token)
+	}
+	id, secret := parts[0], parts[1]
+
+	status, list := request(t, http.MethodGet, server.admin.URL+"/v1/admin/tokens", nil, "")
+	if status != http.StatusOK {
+		t.Fatalf("list status = %d: %s", status, list)
+	}
+	if strings.Contains(string(list), created.Token) || strings.Contains(string(list), secret) {
+		t.Fatalf("token list leaked plaintext: %s", list)
+	}
+	status, audit := request(t, http.MethodGet, server.admin.URL+"/v1/admin/audit", nil, "")
+	if status != http.StatusOK || strings.Contains(string(audit), created.Token) || strings.Contains(string(audit), secret) {
+		t.Fatalf("audit leaked plaintext: status = %d, body = %s", status, audit)
+	}
+	if status, _ := request(t, http.MethodGet, server.api.URL+"/v1/projects", nil, created.Token); status != http.StatusOK {
+		t.Fatalf("valid token status = %d", status)
+	}
+	if status, _ := request(t, http.MethodDelete, server.admin.URL+"/v1/admin/tokens/"+id, nil, ""); status != http.StatusOK {
+		t.Fatalf("revoke status = %d", status)
+	}
+	if status, _ := request(t, http.MethodGet, server.api.URL+"/v1/projects", nil, created.Token); status != http.StatusUnauthorized {
+		t.Fatalf("revoked token status = %d", status)
+	}
+
+	expired, err := auth.CreateTokenRecord("expired", []string{"read"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	past := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339Nano)
+	expired.ExpiresAt = &past
+	if err := server.state.CreateToken(expired); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := request(t, http.MethodGet, server.api.URL+"/v1/projects", nil, expired.Plaintext); status != http.StatusUnauthorized {
+		t.Fatalf("expired token status = %d", status)
 	}
 }
 
