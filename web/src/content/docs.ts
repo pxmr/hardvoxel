@@ -76,6 +76,27 @@ the daemon, stores state under \`.hardvoxel/\`, and drives Docker or Podman dire
 TLS, or API auth. Local configs may use \`ports\` and bind mounts. Delete \`.hardvoxel/\` to reset
 local state.
 
+## Environments
+
+hardvoxel.json may define named overlays under \`environments\`. Overlays deep-merge into the base
+config (arrays replace) and \`--env <name>\` selects one before validation. An environment can
+override the project name to deploy parallel environments on one server.
+
+~~~json
+{
+  "project": "my-app",
+  "services": {"web": {"image": "nginx", "domain": "app.example.com", "port": 80}},
+  "environments": {
+    "staging": {
+      "project": "my-app-staging",
+      "services": {"web": {"domain": "staging.example.com"}}
+    }
+  }
+}
+~~~
+
+Run \`hardvoxel up --env staging\`. Commands that resolve the project from config accept \`--env\`.
+
 ## Commands
 
 - \`init [project]\`: generate a starter \`hardvoxel.json\`.

@@ -86,6 +86,8 @@ daemon
 - SQLite at `/var/lib/hardvoxel/state.db` is the **runtime** source of truth: last applied spec,
   deployment history, health, certificate records, token hashes, and audit records.
 - `hardvoxel.json` is the **authoring** source of truth. It lives in the project repository.
+  Named `environments` overlays deep-merge into the base document and are selected with `--env`;
+  overlays may change the project name to deploy parallel environments on one server.
 - The rule: the file says what you want; the daemon says what is running. `apply` makes them match.
 - V1 has no user accounts. Tokens are the only control-plane credentials; plaintext tokens are
   never stored.

@@ -90,7 +90,7 @@ func helpText() string {
 Usage:
   hardvoxel login <url> [--server <name>] [--ssh <user@host>]
   hardvoxel init [project] [--config <file>] [--force]
-  hardvoxel up [--config <file>] [--server <name>] [--force] [--json]
+  hardvoxel up [--config <file>] [--env <name>] [--server <name>] [--force] [--json]
   hardvoxel status [project] [--server <name>] [--json]
   hardvoxel deployments [project] [--server <name>] [--json]
   hardvoxel logs <service> [--project <name>] [--no-follow] [--server <name>]
@@ -122,6 +122,7 @@ Options:
   --json                    Machine-readable output
   --project <name>          Project for logs/status
   --force                   Redeploy even when the spec is unchanged
+  --env <name>              Apply an environment overlay from hardvoxel.json
   --restart                 Restart the project after rotating a secret
   --follow / --no-follow    Follow logs (default: follow)
   --ssh <target>            SSH target for admin and secret commands
@@ -210,7 +211,7 @@ func up(ctx context.Context, flags Flags, out io.Writer, deps Dependencies) erro
 		return err
 	}
 	cwd, _ := os.Getwd()
-	spec, err := config.Load(cwd, flags.Config, config.Options{Capabilities: configCapabilities(target)})
+	spec, err := config.Load(cwd, flags.Config, config.Options{Capabilities: configCapabilities(target), Environment: flags.Environment})
 	if err != nil {
 		return err
 	}
@@ -621,7 +622,7 @@ func projectName(flags Flags, argument string) (string, error) {
 		return flags.Project, nil
 	}
 	cwd, _ := os.Getwd()
-	spec, err := config.Load(cwd, flags.Config, config.Options{Capabilities: config.LocalCapabilities})
+	spec, err := config.Load(cwd, flags.Config, config.Options{Capabilities: config.LocalCapabilities, Environment: flags.Environment})
 	if err != nil {
 		return "", err
 	}

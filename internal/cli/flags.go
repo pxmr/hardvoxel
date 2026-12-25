@@ -30,6 +30,7 @@ type Flags struct {
 	To            string
 	From          string
 	TTL           string
+	Environment   string
 	Help          bool
 	Version       bool
 }
@@ -191,6 +192,14 @@ func ParseArgs(args []string) (Flags, []string, error) {
 			flags.TTL = value
 		case strings.HasPrefix(arg, "--ttl="):
 			flags.TTL = strings.TrimPrefix(arg, "--ttl=")
+		case arg == "--env":
+			value, err := needValue(args, &index, arg)
+			if err != nil {
+				return flags, nil, err
+			}
+			flags.Environment = value
+		case strings.HasPrefix(arg, "--env="):
+			flags.Environment = strings.TrimPrefix(arg, "--env=")
 		case strings.HasPrefix(arg, "-"):
 			return flags, nil, fmt.Errorf("unknown option %q. Run \"hardvoxel help\"", arg)
 		default:

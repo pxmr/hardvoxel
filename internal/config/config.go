@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -85,6 +86,7 @@ var LocalCapabilities = Capabilities{BindMounts: true}
 type Options struct {
 	Capabilities Capabilities
 	ControlHost  string
+	Environment  string
 }
 
 type rawConfig struct {
@@ -124,25 +126,137 @@ type rawResources struct {
 	Memory *string  `json:"memory"`
 }
 
-// Parse decodes and validates a JSON document.
+// Parse decodes and validates a JSON document, optionally applying a named
+// environment overlay before validation.
 func Parse(data []byte, source string, options Options) (Config, error) {
 	if source == "" {
 		source = "hardvoxel.json"
 	}
+	base, environments, err := parseDocument(data, source)
+	if err != nil {
+		return Config{}, err
+	}
+	if options.Environment != "" {
+		overlay, ok := environments[options.Environment]
+		if !ok {
+			names := make([]string, 0, len(environments))
+			for name := range environments {
+				names = append(names, name)
+			}
+			sort.Strings(names)
+			if len(names) == 0 {
+				return Config{}, fail(source, fmt.Sprintf("unknown environment %q (no environments defined)", options.Environment))
+			}
+			return Config{}, fail(source, fmt.Sprintf("unknown environment %q; available: %s", options.Environment, strings.Join(names, ", ")))
+		}
+		return validateDocument(base, overlay, source, options)
+	}
+	config, err := validateDocument(base, nil, source, options)
+	if err != nil {
+		return Config{}, err
+	}
+	for name, overlay := range environments {
+		if _, err := validateDocument(base, overlay, source, options); err != nil {
+			return Config{}, fmt.Errorf("environment %q: %w", name, err)
+		}
+	}
+	return config, nil
+}
 
+func parseDocument(data []byte, source string) (map[string]any, map[string]map[string]any, error) {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	var base map[string]any
+	if err := decoder.Decode(&base); err != nil {
+		return nil, nil, fmt.Errorf("%s: invalid JSON: %w", source, err)
+	}
+	if base == nil {
+		return nil, nil, fmt.Errorf("%s: invalid JSON: expected an object", source)
+	}
+	var extra any
+	if err := decoder.Decode(&extra); err != io.EOF {
+		return nil, nil, fmt.Errorf("%s: invalid JSON: multiple documents", source)
+	}
+	environments := map[string]map[string]any{}
+	rawEnvironments, ok := base["environments"]
+	delete(base, "environments")
+	if !ok {
+		return base, environments, nil
+	}
+	entries, ok := rawEnvironments.(map[string]any)
+	if !ok {
+		return nil, nil, fail(source, "environments must be an object")
+	}
+	for name, value := range entries {
+		if !nameRE.MatchString(name) {
+			return nil, nil, fail(source, fmt.Sprintf("environment name %q must match %s", name, nameRE))
+		}
+		overlay, ok := value.(map[string]any)
+		if !ok {
+			return nil, nil, fail(source, fmt.Sprintf("environment %q must be an object", name))
+		}
+		if _, nested := overlay["environments"]; nested {
+			return nil, nil, fail(source, fmt.Sprintf("environment %q cannot contain environments", name))
+		}
+		environments[name] = overlay
+	}
+	return base, environments, nil
+}
+
+func validateDocument(base, overlay map[string]any, source string, options Options) (Config, error) {
+	merged := cloneMap(base)
+	if overlay != nil {
+		mergeMap(merged, overlay)
+	}
+	data, err := json.Marshal(merged)
+	if err != nil {
+		return Config{}, err
+	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	decoder.UseNumber()
-
 	var raw rawConfig
 	if err := decoder.Decode(&raw); err != nil {
 		return Config{}, fmt.Errorf("%s: invalid JSON: %w", source, err)
 	}
-	var extra any
-	if err := decoder.Decode(&extra); err != io.EOF {
-		return Config{}, fmt.Errorf("%s: invalid JSON: multiple documents", source)
-	}
 	return validate(raw, source, options)
+}
+
+func cloneMap(source map[string]any) map[string]any {
+	result := make(map[string]any, len(source))
+	for key, value := range source {
+		switch typed := value.(type) {
+		case map[string]any:
+			result[key] = cloneMap(typed)
+		case []any:
+			items := make([]any, len(typed))
+			for i, item := range typed {
+				if nested, ok := item.(map[string]any); ok {
+					items[i] = cloneMap(nested)
+				} else {
+					items[i] = item
+				}
+			}
+			result[key] = items
+		default:
+			result[key] = value
+		}
+	}
+	return result
+}
+
+func mergeMap(target, overlay map[string]any) {
+	for key, value := range overlay {
+		if nestedOverlay, ok := value.(map[string]any); ok {
+			if nestedTarget, ok := target[key].(map[string]any); ok {
+				mergeMap(nestedTarget, nestedOverlay)
+				continue
+			}
+			target[key] = cloneMap(nestedOverlay)
+			continue
+		}
+		target[key] = value
+	}
 }
 
 // Load reads and validates a config file.

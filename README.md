@@ -65,6 +65,32 @@ Caddy/TLS. Local configs may use explicit `ports` and bind mounts; daemon config
 `port` for HTTP services and named volumes. `hardvoxel login` switches to a server; `hardvoxel server
 use local` switches back. Delete `.hardvoxel/` to reset local deployments.
 
+### Environments
+
+`hardvoxel.json` can define named overlays under `environments`. Overlays deep-merge into the base
+config (arrays replace), and `--env <name>` selects one before validation:
+
+```json
+{
+  "project": "my-app",
+  "services": {"web": {"image": "nginx", "domain": "app.example.com", "port": 80}},
+  "environments": {
+    "staging": {
+      "project": "my-app-staging",
+      "services": {"web": {"domain": "staging.example.com"}}
+    }
+  }
+}
+```
+
+```bash
+hardvoxel up --env staging
+```
+
+Commands that resolve the project from config (`up`, `status`, `logs`, `down`, `stop`, `rollback`,
+`preview`) accept `--env`. An overlay can change the project name to deploy parallel environments
+on one server.
+
 ## Server install (v0.1.0)
 
 On a fresh Linux server with rootful Docker or Podman:

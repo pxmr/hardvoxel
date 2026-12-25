@@ -607,6 +607,17 @@ func TestServerCommandAndResolution(t *testing.T) {
 }
 
 func TestServerLocalTargetSelection(t *testing.T) {
+	envConfigPath := writeLocalConfig(t, `{
+	  "project": "my-app",
+	  "services": {"web": {"image": "nginx"}},
+	  "environments": {"staging": {"project": "my-app-staging"}}
+	}`)
+	if project, err := projectName(Flags{Config: envConfigPath, Environment: "staging"}, ""); err != nil || project != "my-app-staging" {
+		t.Fatalf("project = %q, err = %v", project, err)
+	}
+	if project, err := projectName(Flags{Config: envConfigPath}, ""); err != nil || project != "my-app" {
+		t.Fatalf("base project = %q, err = %v", project, err)
+	}
 	configPath := filepath.Join(t.TempDir(), "config.json")
 	t.Setenv("HARDVOXEL_CONFIG", configPath)
 	t.Setenv("HARDVOXEL_URL", "")
