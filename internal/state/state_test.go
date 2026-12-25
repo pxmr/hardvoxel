@@ -85,6 +85,49 @@ func TestDeploymentRetention(t *testing.T) {
 	}
 }
 
+func TestPrunePreservesCurrentDeployment(t *testing.T) {
+	store := openTest(t)
+	spec := testSpec()
+	first, err := store.ApplyProject("my-app", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SucceedDeployment(first.ID); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := store.PruneDeployments("my-app", 0, 30, time.Now().Add(31*24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if removed != 0 {
+		t.Fatalf("removed current deployment: %d", removed)
+	}
+	if deployment, _ := store.GetDeployment(first.ID); deployment == nil {
+		t.Fatal("current deployment was pruned")
+	}
+
+	second, err := store.ApplyProject("my-app", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SucceedDeployment(second.ID); err != nil {
+		t.Fatal(err)
+	}
+	removed, err = store.PruneDeployments("my-app", 1, 30, time.Now().Add(31*24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if removed != 1 {
+		t.Fatalf("removed = %d", removed)
+	}
+	if deployment, _ := store.GetDeployment(first.ID); deployment != nil {
+		t.Fatal("old deployment should be pruned")
+	}
+	if deployment, _ := store.GetDeployment(second.ID); deployment == nil {
+		t.Fatal("current deployment should remain")
+	}
+}
+
 func TestAuditRetention(t *testing.T) {
 	store := openTest(t)
 	for _, action := range []string{"first", "second", "third"} {

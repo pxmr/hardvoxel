@@ -20,7 +20,7 @@ CONSTANTS
 
 None == "none"
 
-Statuses == {"none", "pending", "running", "succeeded", "failed"}
+Statuses == {"none", "pending", "running", "succeeded", "failed", "pruned"}
 Stages == {"none", "preparing", "ready", "routed", "cleanup"}
 ContainerStates == {"none", "running", "stopped"}
 
@@ -79,6 +79,13 @@ RemoveOtherProjectContainers(ctrs, p, keep) ==
 SetProjectContainers(ctrs, p, value) ==
   [x \in DepIds |->
     IF depOwner[x] = p THEN [s \in Services |-> value] ELSE ctrs[x]]
+
+StopProjectContainers(ctrs, p) ==
+  [x \in DepIds |->
+    IF depOwner[x] = p
+    THEN [s \in Services |->
+           IF ctrs[x][s] = "none" THEN "none" ELSE "stopped"]
+    ELSE ctrs[x]]
 
 RestoreOldContainers(ctrs, d, p) ==
   LET old == current[p]
@@ -272,6 +279,21 @@ RetireOld(d) ==
      /\ UNCHANGED <<depStatus, depOwner, current, stopped, route, daemonUp,
                     recovered, servedBefore>>
 
+
+\* Prune history beyond retention. The current deployment is protected and
+\* cannot be pruned; only terminal deployments with no containers are eligible.
+Prune(d) ==
+  LET p == depOwner[d]
+  IN /\ Serving
+     /\ depStatus[d] \in {"succeeded", "failed"}
+     /\ current[p] /= d
+     /\ depStage[d] = "none"
+     /\ \A s \in Services : containers[d][s] = "none"
+     /\ depStatus' = [depStatus EXCEPT ![d] = "pruned"]
+     /\ prepared' = [prepared EXCEPT ![d] = {}]
+     /\ UNCHANGED <<depOwner, depStage, current, stopped, containers, route,
+                    daemonUp, recovered, servedBefore>>
+
 \* Rebuild the complete route set from state and running containers. This
 \* models periodic/startup reconciliation when no deployment is active.
 ReconcileRoutes ==
@@ -289,7 +311,7 @@ Stop(p) ==
   /\ ~RouteLocked
   /\ NoActive(p)
   /\ ~CleanupPending(p)
-  /\ containers' = SetProjectContainers(containers, p, "stopped")
+  /\ containers' = StopProjectContainers(containers, p)
   /\ stopped' = [stopped EXCEPT ![p] = TRUE]
   /\ route' =
        [q \in Projs |->
@@ -375,6 +397,7 @@ Next ==
   \/ \E d \in DepIds : Commit(d)
   \/ \E d \in DepIds : CommitFail(d)
   \/ \E d \in DepIds : RetireOld(d)
+  \/ \E d \in DepIds : Prune(d)
   \/ ReconcileRoutes
   \/ \E p \in Projs : Stop(p)
   \/ \E p \in Projs : Down(p)
@@ -426,6 +449,14 @@ PreparedStages ==
 PreparedRunning ==
   \A d \in DepIds, s \in Services :
     s \in prepared[d] => containers[d][s] = "running"
+
+
+PrunedHasNoContainers ==
+  \A d \in DepIds :
+    depStatus[d] = "pruned" =>
+      /\ depStage[d] = "none"
+      /\ prepared[d] = {}
+      /\ \A s \in Services : containers[d][s] = "none"
 
 OnlyOneActivePerProject ==
   \A p \in Projs : Cardinality(ActivesOf(p)) <= 1

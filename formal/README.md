@@ -47,19 +47,22 @@ symmetry because TLC symmetry reduction is unsound for liveness checking.
 | `SwitchRoute`, `ReconcileRoutes` | `ingress.SetRoutes`, `collectRoutes`, `ComputeRoutes`; routes switch all services together |
 | `Commit`, `CommitFail` | `SucceedDeployment` transaction and failure path |
 | `RetireOld` | stopping/removing old containers after the new deployment commits |
+| `Prune` | pruning terminal non-current deployments after retention |
 | `Stop`, `Down` | stopping/removing containers, marking stopped, route reconcile |
 | `Crash`, `Restart`, `Recover` | `MarkInterruptedDeployments`, `Recover`, startup `Reconcile` |
 
 The model abstracts away image pulls/digests, secrets, health-check probe
 timing, optional per-service domains/ports, per-project differences in service
-sets, all named volumes, pruning/retention, and domain-conflict races. Those
-need separate models or tests.
+sets, all named volumes, retention counts/age thresholds (pruning is modeled as
+a nondeterministic terminal transition that protects `current`), and
+domain-conflict races. Those need separate models or tests.
 
 ## Invariants checked
 
 - `TypeOK`
 - `PreparedStages`: prepared-service sets match the deploy stage
 - `PreparedRunning`: every prepared service has a running container
+- `PrunedHasNoContainers`: pruned history has no container or in-flight state
 - `OnlyOneActivePerProject`: at most one pending/running deployment per project
 - `CurrentIsSucceeded`: the current deployment pointer names a succeeded deployment
 - `CurrentOwnedByProject`: the current deployment belongs to the project
