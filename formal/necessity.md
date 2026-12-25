@@ -28,7 +28,7 @@ the existing tests.
 | R9 | Local development uses the embedded local node target with broader capabilities. |
 | R10 | Alpha migration compatibility was removed: there are no legacy installs. |
 | R11 | Upgrades replace only the daemon; failed upgrades roll back. |
-| R12 | Docker and Podman remain supported through the runtime adapter. |
+| R12 | Docker and Podman remain supported through the Engine API runtime adapter with CLI fallback. |
 | R13 | Deployments pin secret versions; rollback restores exact versions or fails closed without changing current secrets. |
 | R14 | Previews derive from succeeded snapshots, isolate source state/secrets, and expire cleanly. |
 | R15 | Environment overlays resolve to project-scoped targets without cross-project mutation. |
@@ -196,6 +196,9 @@ Previously documented counterexamples:
   fail-closed rollback, preview secret detachment/source isolation/TTL cleanup
   liveness, environment project-scoped action properties, and container
   hardening/rollback invariants.
+- Added the Engine API runtime adapter with Unix/HTTP endpoints, automatic
+  Docker/Podman socket detection, CLI fallback, streamed multiplexed logs,
+  engine stats metrics, volume transfer, and Docker/Podman e2e coverage.
 - Exposed `--retention-keep` and `--retention-days` on the daemon with flag
   validation tests and daemon `New`/`Close` lifecycle coverage.
 - Added CLI remote command tests (`up`, `status`, `deployments`, `logs`, `down`,

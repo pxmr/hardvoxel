@@ -83,6 +83,7 @@ func parseArgs(args []string) (daemon.Options, bool, error) {
 	secretRoot := fs.String("secret-root", options.SecretRoot, "secret files")
 	secretRunRoot := fs.String("secret-run-root", options.SecretRunRoot, "per-container secret copies")
 	caddyAdmin := fs.String("caddy-admin", "", "Caddy admin URL or unix//path")
+	engineURL := fs.String("engine-url", "", "Docker/Podman Engine API URL (overrides HARDVOXEL_ENGINE_URL)")
 	accessLog := fs.String("access-log", options.AccessLogPath, "Caddy JSON access log path")
 	controlHost := fs.String("control-host", "", "control-plane hostname")
 	reconcile := fs.Duration("reconcile-interval", options.ReconcileInterval, "route reconciliation interval; 0 disables")
@@ -113,6 +114,7 @@ func parseArgs(args []string) (daemon.Options, bool, error) {
 	options.SecretRunRoot = *secretRunRoot
 	options.ControlHost = *controlHost
 	options.AccessLogPath = *accessLog
+	options.EngineURL = *engineURL
 	options.ReconcileInterval = *reconcile
 	options.RetentionKeep = *retentionKeep
 	options.RetentionDays = *retentionDays
@@ -177,6 +179,7 @@ Options:
                           Per-container secret copies (default: /var/lib/hardvoxel/run/secrets)
   --caddy-admin <url|unix//path>
                           Caddy admin API (default: disabled)
+  --engine-url <url>      Docker/Podman Engine API URL (default: auto-detect)
   --access-log <path>     Caddy JSON access log (default: /var/lib/hardvoxel-caddy/access.log)
   --control-host <host>   Control-plane hostname for config validation
   --reconcile-interval <duration>

@@ -7,9 +7,10 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -43,8 +44,8 @@ func (s *stubRuntime) ListContainers(context.Context, string) ([]runtime.Contain
 	return append([]runtime.ContainerInfo{}, s.containers...), nil
 }
 func (s *stubRuntime) ImageDigest(context.Context, string) (string, error) { return "sha256:test", nil }
-func (s *stubRuntime) Logs(context.Context, string, bool, int) (*exec.Cmd, error) {
-	return exec.Command("true"), nil
+func (s *stubRuntime) Logs(context.Context, string, bool, int) (*runtime.LogStream, error) {
+	return &runtime.LogStream{}, nil
 }
 
 type flakyIngress struct {
@@ -133,6 +134,48 @@ func newReconcileTestDaemon(t *testing.T, failCalls int) (*Daemon, *flakyIngress
 		logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
 		stop:     make(chan struct{}),
 	}, routeIngress
+}
+
+func TestNewUsesEngineEndpoint(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/_ping" {
+			t.Fatalf("path = %s", r.URL.Path)
+		}
+		_, _ = io.WriteString(w, "OK")
+	}))
+	defer server.Close()
+	dir := t.TempDir()
+	d, err := New(Options{
+		StatePath:         filepath.Join(dir, "state.db"),
+		APIHost:           "127.0.0.1",
+		APIPort:           18788,
+		AdminSocket:       filepath.Join(dir, "admin.sock"),
+		SecretRoot:        filepath.Join(dir, "secrets"),
+		SecretRunRoot:     filepath.Join(dir, "run"),
+		EngineURL:         server.URL,
+		ReconcileInterval: 0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close(context.Background())
+	if _, ok := d.Runtime.(*runtime.Engine); !ok {
+		t.Fatalf("runtime = %T, want *runtime.Engine", d.Runtime)
+	}
+}
+
+func TestNewRejectsUnavailableEngine(t *testing.T) {
+	dir := t.TempDir()
+	_, err := New(Options{
+		StatePath:     filepath.Join(dir, "state.db"),
+		AdminSocket:   filepath.Join(dir, "admin.sock"),
+		SecretRoot:    filepath.Join(dir, "secrets"),
+		SecretRunRoot: filepath.Join(dir, "run"),
+		EngineURL:     "http://127.0.0.1:1",
+	})
+	if err == nil || !strings.Contains(err.Error(), "engine API") {
+		t.Fatalf("error = %v", err)
+	}
 }
 
 func TestStartAndClose(t *testing.T) {

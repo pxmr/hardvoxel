@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os/exec"
 	"regexp"
 	"sort"
@@ -220,6 +221,31 @@ func (c *ContainerInfo) Running() bool {
 	return c.State == nil || c.State.Running == nil || *c.State.Running
 }
 
+// LogStream is a running container log stream. Stdout and Stderr provide the
+// two packet streams; Wait blocks until the stream ends and Close stops it.
+type LogStream struct {
+	Stdout  io.ReadCloser
+	Stderr  io.ReadCloser
+	WaitFn  func() error
+	CloseFn func() error
+}
+
+// Wait waits for the stream to finish.
+func (s *LogStream) Wait() error {
+	if s == nil || s.WaitFn == nil {
+		return nil
+	}
+	return s.WaitFn()
+}
+
+// Close releases the stream resources.
+func (s *LogStream) Close() error {
+	if s == nil || s.CloseFn == nil {
+		return nil
+	}
+	return s.CloseFn()
+}
+
 // Interface is the container runtime boundary.
 type Interface interface {
 	Pull(ctx context.Context, image string) error
@@ -233,7 +259,7 @@ type Interface interface {
 	Inspect(ctx context.Context, id string) (*ContainerInfo, error)
 	ListContainers(ctx context.Context, project string) ([]ContainerInfo, error)
 	ImageDigest(ctx context.Context, image string) (string, error)
-	Logs(ctx context.Context, id string, follow bool, tail int) (*exec.Cmd, error)
+	Logs(ctx context.Context, id string, follow bool, tail int) (*LogStream, error)
 }
 
 // CLI is a Docker or Podman CLI runtime.
@@ -248,6 +274,22 @@ func New(commandName string) *CLI {
 		commandName = "docker"
 	}
 	return &CLI{Command: commandName, Runner: command.OS{}}
+}
+
+func classifyMessage(message string) string {
+	lower := strings.ToLower(message)
+	switch {
+	case notFoundRE.MatchString(lower):
+		return "not_found"
+	case conflictRE.MatchString(lower):
+		return "conflict"
+	case authRE.MatchString(lower):
+		return "auth"
+	case unavailableRE.MatchString(lower):
+		return "unavailable"
+	default:
+		return "failed"
+	}
 }
 
 func (r *CLI) command(ctx context.Context, timeout time.Duration, args ...string) (string, string, error) {
@@ -275,14 +317,8 @@ func (r *CLI) command(ctx context.Context, timeout time.Duration, args ...string
 		code = "unavailable"
 	case errors.Is(runCtx.Err(), context.DeadlineExceeded):
 		code = "timeout"
-	case notFoundRE.MatchString(strings.ToLower(message)):
-		code = "not_found"
-	case conflictRE.MatchString(strings.ToLower(message)):
-		code = "conflict"
-	case authRE.MatchString(strings.ToLower(message)):
-		code = "auth"
-	case unavailableRE.MatchString(strings.ToLower(message)):
-		code = "unavailable"
+	default:
+		code = classifyMessage(message)
 	}
 	return stdout.String(), stderr.String(), &Error{
 		Code:    code,
@@ -471,7 +507,7 @@ func selectRepoDigest(ref string, digests []string) string {
 	return ""
 }
 
-func (r *CLI) Logs(ctx context.Context, id string, follow bool, tail int) (*exec.Cmd, error) {
+func (r *CLI) Logs(ctx context.Context, id string, follow bool, tail int) (*LogStream, error) {
 	if tail <= 0 {
 		tail = 200
 	}
@@ -480,7 +516,39 @@ func (r *CLI) Logs(ctx context.Context, id string, follow bool, tail int) (*exec
 		args = append(args, "--follow")
 	}
 	args = append(args, id)
-	return exec.CommandContext(ctx, r.Command, args...), nil
+	cmd := exec.CommandContext(ctx, r.Command, args...)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, &Error{Code: "failed", Message: fmt.Sprintf("%s logs failed: %v", r.Command, err)}
+	}
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		_ = stdout.Close()
+		return nil, &Error{Code: "failed", Message: fmt.Sprintf("%s logs failed: %v", r.Command, err)}
+	}
+	if err := cmd.Start(); err != nil {
+		_ = stdout.Close()
+		_ = stderr.Close()
+		message := err.Error()
+		code := classifyMessage(message)
+		if errors.Is(err, exec.ErrNotFound) {
+			code = "unavailable"
+		}
+		return nil, &Error{Code: code, Message: fmt.Sprintf("%s logs failed: %s", r.Command, message)}
+	}
+	return &LogStream{
+		Stdout: stdout,
+		Stderr: stderr,
+		WaitFn: cmd.Wait,
+		CloseFn: func() error {
+			if cmd.Process != nil {
+				_ = cmd.Process.Kill()
+			}
+			_ = stdout.Close()
+			_ = stderr.Close()
+			return nil
+		},
+	}, nil
 }
 
 // IsCode reports whether err is a runtime error with a code.

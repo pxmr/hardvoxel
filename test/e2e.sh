@@ -49,6 +49,11 @@ if ss -ltn 2>/dev/null | awk '{print $4}' | grep -Eq ":(${HTTP_PORT}|${API_PORT}
   die "ports ${HTTP_PORT} or ${API_PORT} are already in use"
 fi
 
+# Force the Engine API path when the rootful Docker socket is available.
+if [[ "$RUNTIME" == "docker" && -S /var/run/docker.sock ]]; then
+  export HARDVOXEL_RUNTIME=engine
+fi
+
 cleanup() {
   set +e
   local ids
@@ -235,6 +240,13 @@ cli access-logs --project "$PROJECT_A" --no-follow --lines 20 --server e2e | gre
   die "access logs did not include a.test"
 cli metrics "$PROJECT_A" --server e2e --json | grep -q '"service": "web"' ||
   die "metrics did not include the web service"
+
+for _ in $(seq 1 30); do
+  cli logs web --project "$PROJECT_A" --no-follow --server e2e 2>/dev/null | grep -q 'GET / HTTP' && break
+  sleep 0.1
+done
+cli logs web --project "$PROJECT_A" --no-follow --server e2e | grep -q 'GET / HTTP' ||
+  die "container logs did not include the request"
 
 CONTAINER="$("$RUNTIME" ps -q --filter "label=hardvoxel.project=$PROJECT_A" --filter label=hardvoxel.service=web | head -n 1)"
 [[ -n "$CONTAINER" ]] || die "container was not created"

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,6 +22,22 @@ type VolumeTransfer interface {
 	RestoreVolume(ctx context.Context, name string, r io.Reader) error
 }
 
+var (
+	_ VolumeTransfer = (*CLI)(nil)
+	_ VolumeTransfer = (*Engine)(nil)
+)
+
+func validateVolumeRoot(name, root string) (string, error) {
+	info, err := os.Stat(root)
+	if err != nil {
+		return "", &Error{Code: "not_found", Message: fmt.Sprintf("volume %q mountpoint is unavailable: %v", name, err)}
+	}
+	if !info.IsDir() {
+		return "", &Error{Code: "failed", Message: fmt.Sprintf("volume %q mountpoint is not a directory", name)}
+	}
+	return root, nil
+}
+
 func (r *CLI) volumeMountpoint(ctx context.Context, name string) (string, error) {
 	stdout, _, err := r.command(ctx, time.Minute, "volume", "inspect", name)
 	if err != nil {
@@ -31,15 +49,7 @@ func (r *CLI) volumeMountpoint(ctx context.Context, name string) (string, error)
 	if err := json.Unmarshal([]byte(stdout), &entries); err != nil || len(entries) == 0 || entries[0].Mountpoint == "" {
 		return "", &Error{Code: "failed", Message: r.Command + " volume inspect returned invalid JSON"}
 	}
-	root := entries[0].Mountpoint
-	info, err := os.Stat(root)
-	if err != nil {
-		return "", &Error{Code: "not_found", Message: fmt.Sprintf("volume %q mountpoint is unavailable: %v", name, err)}
-	}
-	if !info.IsDir() {
-		return "", &Error{Code: "failed", Message: fmt.Sprintf("volume %q mountpoint is not a directory", name)}
-	}
-	return root, nil
+	return validateVolumeRoot(name, entries[0].Mountpoint)
 }
 
 // BackupVolume writes a tar archive of the named volume to w.
@@ -48,6 +58,10 @@ func (r *CLI) BackupVolume(ctx context.Context, name string, w io.Writer) error 
 	if err != nil {
 		return err
 	}
+	return backupVolumeRoot(ctx, name, root, w)
+}
+
+func backupVolumeRoot(ctx context.Context, name, root string, w io.Writer) error {
 	writer := tar.NewWriter(w)
 	walkErr := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -121,6 +135,10 @@ func (r *CLI) RestoreVolume(ctx context.Context, name string, src io.Reader) err
 	if err != nil {
 		return err
 	}
+	return restoreVolumeRoot(ctx, name, root, src)
+}
+
+func restoreVolumeRoot(ctx context.Context, name, root string, src io.Reader) error {
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return err
@@ -228,4 +246,36 @@ func ensureSafeParents(root, target string) error {
 		}
 	}
 	return nil
+}
+
+func (e *Engine) volumeMountpoint(ctx context.Context, name string) (string, error) {
+	response, err := e.do(ctx, http.MethodGet, "/volumes/"+url.PathEscape(name), nil, nil, time.Minute)
+	if err != nil {
+		return "", err
+	}
+	var parsed struct {
+		Mountpoint string `json:"Mountpoint"`
+	}
+	if err := json.Unmarshal(response.Body, &parsed); err != nil || parsed.Mountpoint == "" {
+		return "", &Error{Code: "failed", Message: "engine volume inspect returned invalid JSON"}
+	}
+	return validateVolumeRoot(name, parsed.Mountpoint)
+}
+
+// BackupVolume writes a tar archive of the named volume to w.
+func (e *Engine) BackupVolume(ctx context.Context, name string, w io.Writer) error {
+	root, err := e.volumeMountpoint(ctx, name)
+	if err != nil {
+		return err
+	}
+	return backupVolumeRoot(ctx, name, root, w)
+}
+
+// RestoreVolume replaces the named volume contents from a tar stream.
+func (e *Engine) RestoreVolume(ctx context.Context, name string, src io.Reader) error {
+	root, err := e.volumeMountpoint(ctx, name)
+	if err != nil {
+		return err
+	}
+	return restoreVolumeRoot(ctx, name, root, src)
 }

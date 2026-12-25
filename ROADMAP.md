@@ -20,7 +20,6 @@ a local daemon and an embedded Caddy ingress. The first tagged release is `v0.1.
 ## v1.x
 
 - [ ] Optional browser UI.
-- [ ] Engine API runtime adapter if events, performance, or remote engines justify it.
 
 ## v2: capacity pool
 

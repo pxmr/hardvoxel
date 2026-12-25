@@ -103,10 +103,16 @@ daemon
 
 ### Runtime adapter
 
-- Docker Engine or Podman through their CLI, selected with `HARDVOXEL_DOCKER`.
-- V1 uses `execFile` and JSON outputs, not the Engine API. The CLI handles private registry
-  authentication and Podman parity. Human-readable output is never parsed.
-- The adapter stays runtime-agnostic:
+- Docker Engine or Podman through the Engine API over a Unix socket or HTTP endpoint by default
+  when a runtime socket is reachable. `HARDVOXEL_DOCKER` selects `docker` or `podman`.
+- `HARDVOXEL_ENGINE_URL` or `--engine-url` selects an explicit `unix://`, `tcp://`, `http://`, or
+  `https://` endpoint. `HARDVOXEL_RUNTIME=cli` forces the CLI adapter, and
+  `HARDVOXEL_RUNTIME=engine` requires an Engine endpoint.
+- The CLI adapter remains the compatibility fallback when a socket is not available. Both adapters
+  support private registry credentials: the Engine adapter reads Docker/Podman auth files and
+  credential helpers, while the CLI adapter delegates to the host CLI. Human-readable output is
+  never parsed.
+- Both adapters stay runtime-agnostic:
 
 ```text
 pull(image)
@@ -117,12 +123,16 @@ remove(id)
 inspect(id)
 list(project)
 logs(id, follow)
+containerStats(project)
+backupVolume(name) / restoreVolume(name)
 ensureNetwork(project)
 imageDigest(image)
 ```
 
-- An Engine API adapter can be added later behind the same interface for high-frequency events,
-  remote engines, or a multi-server agent.
+- The Engine adapter streams logs as multiplexed stdout/stderr frames, samples container stats via
+  the stats API, and includes volume backup/restore through the engine volume mountpoint when the
+  daemon shares the host filesystem. HTTP/TCP engine endpoints are the basis for remote engines;
+  remote volume transfer still requires a shared filesystem or a future archive-transfer path.
 - One Docker network per project for service-to-service traffic. Caddy does not join project
   networks; it reaches services through their loopback-published ports.
 - Containers get stable aliases such as `hv-<project>-<service>`.
@@ -444,8 +454,9 @@ The pure decision layer is tested without IO. The imperative shell is tested at 
 
 - Unit and adapter tests inject `runtime.Interface`, `ingress.Ingress`, `command.Runner`, and
   `command.SSHRunner`.
-- `test/e2e.sh` runs real Podman or Docker with Caddy for deploy, routing, secrets, rollback, and
-  recovery.
+- `test/e2e.sh` runs real Podman or Docker with Caddy for deploy, routing, secrets, rollback,
+  logs, metrics, and recovery; with Docker it forces the Engine API adapter, while Podman covers
+  both engine and CLI fallback paths.
 - `test/sandbox/` runs real Caddy and Pebble for ACME certificate issuance.
 - `test/registry.sh` runs a real authenticated registry and verifies that a deploy without
   credentials fails and a deploy with credentials pulls and runs.
@@ -563,6 +574,8 @@ upgrade has no application downtime. The control-plane API is unavailable for th
 - Caddy never receives the Docker socket. Only the daemon does.
 - The CLI runs unprivileged and talks to the daemon over HTTPS or the admin socket.
 - The daemon has the effective privileges of the Docker socket. This is documented, not hidden.
+- The local Engine API socket is root-equivalent. A remote/TCP Engine endpoint has the same
+  authority and must be protected with network isolation or TLS.
 - Failed authentication is rate-limited and audited. Deployments and token changes are audited.
 - Authentication headers are never logged.
 - Port conflicts on 80/443 fail before any container is changed.
@@ -646,7 +659,7 @@ replace the node proxy. Shared storage across machines is not promised.
 | Control-plane hostname | Required | TLS and routing; separate from app hosts. |
 | State | SQLite | Single host, embedded, no database server. |
 | Runtime | Docker / Podman | Existing ecosystem and images; containerd alone is not a user-facing runtime. |
-| Runtime transport | CLI (`docker` / `podman`) | Registry auth and Podman parity; an API adapter can follow behind the same interface. |
+| Runtime transport | Engine API default, CLI fallback | Avoids CLI parsing, streams logs/stats, and keeps Podman compatibility; CLI remains available when no socket is reachable. |
 | Target host | Dedicated server | Owning 80/443 is the contract; there is no shared-edge mode. |
 | External ingress | Not supported | One stack and one support surface; the adapter is internal, not a plugin API. |
 | Tenancy | Multiple projects per instance, single operator | Use the whole server without multi-user complexity. |

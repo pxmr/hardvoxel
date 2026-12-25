@@ -52,6 +52,16 @@ func TestParseArgsRetentionFlags(t *testing.T) {
 	}
 }
 
+func TestParseArgsEngineURL(t *testing.T) {
+	options, help, err := parseArgs([]string{"--engine-url", "unix:///tmp/engine.sock"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if help || options.EngineURL != "unix:///tmp/engine.sock" {
+		t.Fatalf("help = %v, options = %#v", help, options)
+	}
+}
+
 func TestParseArgsRejectsInvalidRetention(t *testing.T) {
 	for _, args := range [][]string{
 		{"--retention-keep", "0"},

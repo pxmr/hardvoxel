@@ -569,20 +569,18 @@ func (h *Handler) handleAPI(w http.ResponseWriter, r *http.Request, parts []stri
 }
 
 func (h *Handler) streamLogs(w http.ResponseWriter, r *http.Request, id string, follow bool, tail int) error {
-	cmd, err := h.Runtime.Logs(r.Context(), id, follow, tail)
+	stream, err := h.Runtime.Logs(r.Context(), id, follow, tail)
 	if err != nil {
 		return err
 	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return err
+	defer stream.Close()
+	stdout := stream.Stdout
+	if stdout == nil {
+		stdout = io.NopCloser(strings.NewReader(""))
 	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		return err
-	}
-	if err := cmd.Start(); err != nil {
-		return err
+	stderr := stream.Stderr
+	if stderr == nil {
+		stderr = io.NopCloser(strings.NewReader(""))
 	}
 
 	w.Header().Set("content-type", "text/plain; charset=utf-8")
@@ -614,7 +612,7 @@ func (h *Handler) streamLogs(w http.ResponseWriter, r *http.Request, id string, 
 	go func() { defer wait.Done(); pipe(stdout) }()
 	go func() { defer wait.Done(); pipe(stderr) }()
 	wait.Wait()
-	_ = cmd.Wait()
+	_ = stream.Wait()
 	return nil
 }
 

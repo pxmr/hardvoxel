@@ -24,6 +24,12 @@ pooling is later.
 
 Podman works for local development: `HARDVOXEL_DOCKER=podman ./dist/hardvoxel up`.
 
+The daemon and embedded local node use the Docker/Podman Engine API when a runtime socket is
+reachable and fall back to the runtime CLI otherwise. Set `HARDVOXEL_ENGINE_URL` (for example
+`unix:///var/run/docker.sock` or `tcp://127.0.0.1:2375`) for an explicit endpoint,
+`HARDVOXEL_RUNTIME=cli` to force the CLI adapter, or `HARDVOXEL_DOCKER=podman` to select Podman.
+The daemon also accepts `--engine-url`.
+
 ## Build
 
 ```bash

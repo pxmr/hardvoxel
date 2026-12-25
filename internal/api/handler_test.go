@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -65,8 +64,8 @@ func (f *fakeRuntime) ListContainers(context.Context, string) ([]runtime.Contain
 	return []runtime.ContainerInfo{}, nil
 }
 func (f *fakeRuntime) ImageDigest(context.Context, string) (string, error) { return "sha256:test", nil }
-func (f *fakeRuntime) Logs(context.Context, string, bool, int) (*exec.Cmd, error) {
-	return exec.Command("true"), nil
+func (f *fakeRuntime) Logs(context.Context, string, bool, int) (*runtime.LogStream, error) {
+	return &runtime.LogStream{}, nil
 }
 
 type testServer struct {

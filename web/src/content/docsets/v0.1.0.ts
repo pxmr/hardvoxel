@@ -76,6 +76,10 @@ the daemon, stores state under \`.hardvoxel/\`, and drives Docker or Podman dire
 TLS, or API auth. Local configs may use \`ports\` and bind mounts. Delete \`.hardvoxel/\` to reset
 local state.
 
+## Runtime selection
+
+The daemon and embedded local node use the Docker or Podman Engine API when the runtime socket is reachable, and fall back to the runtime CLI otherwise. Set \`HARDVOXEL_DOCKER=podman\` to select Podman, \`HARDVOXEL_ENGINE_URL\` (for example \`unix:///var/run/docker.sock\` or \`tcp://127.0.0.1:2375\`) to choose an explicit Engine endpoint, and \`HARDVOXEL_RUNTIME=cli\` to force the CLI adapter. The daemon also accepts \`--engine-url\`.
+
 ## Environments
 
 hardvoxel.json may define named overlays under \`environments\`. Overlays deep-merge into the base

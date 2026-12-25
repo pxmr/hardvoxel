@@ -39,6 +39,7 @@ type Options struct {
 	RetentionKeep     int
 	RetentionDays     int
 	RuntimeCommand    string
+	EngineURL         string
 	Version           string
 	Logger            *slog.Logger
 }
@@ -113,7 +114,11 @@ func New(options Options) (*Daemon, error) {
 		return nil, err
 	}
 
-	runtimeClient := runtime.New(options.RuntimeCommand)
+	runtimeClient, err := runtime.Open(options.RuntimeCommand, options.EngineURL)
+	if err != nil {
+		store.Close()
+		return nil, err
+	}
 	var ingressClient *ingress.Client
 	if options.CaddyAdminURL != "" || options.CaddyAdminSocket != "" {
 		ingressClient = ingress.New(options.CaddyAdminURL, options.CaddyAdminSocket, "")

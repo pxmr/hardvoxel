@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/pxmr/hardvoxel/internal/command"
 	"github.com/pxmr/hardvoxel/internal/config"
 	"github.com/pxmr/hardvoxel/internal/localnode"
 	"github.com/pxmr/hardvoxel/internal/runtime"
@@ -42,9 +43,21 @@ func localRuntimeCommand() string {
 }
 
 func startLocalNode(flags Flags, deps Dependencies) (*localnode.Node, error) {
-	runtimeClient := runtime.New(localRuntimeCommand())
+	commandName := localRuntimeCommand()
+	var runtimeClient runtime.Interface
 	if deps.Exec != nil {
-		runtimeClient.Runner = deps.Exec
+		if _, isOS := deps.Exec.(command.OS); !isOS {
+			cliRuntime := runtime.New(commandName)
+			cliRuntime.Runner = deps.Exec
+			runtimeClient = cliRuntime
+		}
+	}
+	if runtimeClient == nil {
+		opened, err := runtime.Open(commandName, "")
+		if err != nil {
+			return nil, err
+		}
+		runtimeClient = opened
 	}
 	return localnode.Start(configDir(flags.Config), version.Version, runtimeClient)
 }

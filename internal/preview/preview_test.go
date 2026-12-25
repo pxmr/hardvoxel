@@ -2,7 +2,6 @@ package preview
 
 import (
 	"context"
-	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -33,8 +32,8 @@ func (stubRuntime) ListContainers(context.Context, string) ([]runtime.ContainerI
 	return nil, nil
 }
 func (stubRuntime) ImageDigest(context.Context, string) (string, error) { return "", nil }
-func (stubRuntime) Logs(context.Context, string, bool, int) (*exec.Cmd, error) {
-	return exec.Command("true"), nil
+func (stubRuntime) Logs(context.Context, string, bool, int) (*runtime.LogStream, error) {
+	return &runtime.LogStream{}, nil
 }
 
 func TestManagerCreateAndExpire(t *testing.T) {

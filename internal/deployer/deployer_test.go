@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -83,8 +82,8 @@ func (f *fakeRuntime) ImageDigest(ctx context.Context, image string) (string, er
 	return "sha256:" + image, nil
 }
 
-func (f *fakeRuntime) Logs(ctx context.Context, id string, follow bool, tail int) (*exec.Cmd, error) {
-	return exec.Command("true"), nil
+func (f *fakeRuntime) Logs(ctx context.Context, id string, follow bool, tail int) (*runtime.LogStream, error) {
+	return &runtime.LogStream{}, nil
 }
 
 type fakeIngress struct {

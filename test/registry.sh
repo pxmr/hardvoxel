@@ -32,6 +32,11 @@ if [[ -z "$RUNTIME" ]]; then
   fi
 fi
 
+# Force the Engine API path when the rootful Docker socket is available.
+if [[ "$RUNTIME" == "docker" && -S /var/run/docker.sock ]]; then
+  export HARDVOXEL_RUNTIME=engine
+fi
+
 REGISTRY_PORT="${HARDVOXEL_REGISTRY_PORT:-15000}"
 API_PORT="${HARDVOXEL_REGISTRY_API_PORT:-18789}"
 REGISTRY_HOST="127.0.0.1:${REGISTRY_PORT}"

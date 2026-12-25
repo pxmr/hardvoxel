@@ -3,7 +3,6 @@ package localnode
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -30,8 +29,8 @@ func (noopRuntime) ListContainers(context.Context, string) ([]runtime.ContainerI
 	return nil, nil
 }
 func (noopRuntime) ImageDigest(context.Context, string) (string, error) { return "", nil }
-func (noopRuntime) Logs(context.Context, string, bool, int) (*exec.Cmd, error) {
-	return exec.Command("true"), nil
+func (noopRuntime) Logs(context.Context, string, bool, int) (*runtime.LogStream, error) {
+	return &runtime.LogStream{}, nil
 }
 
 func TestNodeStateDirectoryAndLock(t *testing.T) {
