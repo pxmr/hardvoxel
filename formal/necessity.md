@@ -149,5 +149,7 @@ Previously documented counterexamples:
 - Extended the TLA+ model to multi-service projects with atomic all-service
   route switching and added fairness-checked liveness properties
   (`DeployFinishes`, `CleanupFinishes`, `RecoveryConverges`).
+- Added daemon-level periodic reconcile tests, including retry after a Caddy
+  failure, plus deploy route-failure and startup-recovery sequence tests.
 - Remaining test gaps: alpha-schema e2e migration and `--local` execution
   coverage.

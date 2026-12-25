@@ -281,6 +281,128 @@ func TestReconcileRestoresDriftedRoutes(t *testing.T) {
 	}
 }
 
+func TestDeployRouteFailureRestoresOld(t *testing.T) {
+	runtimeClient := &fakeRuntime{containers: map[string][]runtime.ContainerInfo{}}
+	routeIngress := &fakeIngress{}
+	deployer, store := newTestDeployer(t, runtimeClient, routeIngress, func(context.Context, runtime.Interface, string, config.Service, string) error { return nil })
+	spec := specFor("my-app", "app.example.com")
+
+	first, err := store.ApplyProject("my-app", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SucceedDeployment(first.ID); err != nil {
+		t.Fatal(err)
+	}
+	old := runtime.ContainerInfo{
+		ID: "old-id", Name: "/hv-my-app-web-" + first.ID, Created: "2026-01-01T00:00:00Z",
+		State: &runtime.ContainerState{Running: boolPtr(true)},
+		Config: &runtime.ContainerConfig{Labels: map[string]string{
+			"hardvoxel.service":    "web",
+			"hardvoxel.deployment": first.ID,
+		}},
+		NetworkSettings: &runtime.NetworkSettings{
+			Ports: map[string][]runtime.PortBinding{"80/tcp": {{HostPort: "18080"}}},
+		},
+	}
+	runtimeClient.containers["my-app"] = []runtime.ContainerInfo{old}
+	runtimeClient.events = nil
+	routeCalls := 0
+	routeIngress.onSetRoutes = func() error {
+		routeCalls++
+		if routeCalls == 1 {
+			return errors.New("caddy unavailable")
+		}
+		return nil
+	}
+
+	second, err := store.ApplyProject("my-app", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := deployer.Deploy(context.Background(), "my-app", spec, second.ID, nil); err == nil {
+		t.Fatal("expected deploy to fail when route update fails")
+	}
+	updated, err := store.GetDeployment(second.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Status != "failed" {
+		t.Fatalf("status = %s", updated.Status)
+	}
+	if containsEvent(runtimeClient.events, "stop:old-id") || containsEvent(runtimeClient.events, "remove:old-id") {
+		t.Fatalf("old container was changed after a failed route update: %#v", runtimeClient.events)
+	}
+	if !containsEvent(runtimeClient.events, "remove:id-"+runtime.ContainerName("my-app", "web", second.ID)) {
+		t.Fatalf("new container was not cleaned up: %#v", runtimeClient.events)
+	}
+	want := []ingress.Route{{Host: "app.example.com", Upstream: "127.0.0.1:18080"}}
+	if !reflect.DeepEqual(routeIngress.routes, want) {
+		t.Fatalf("routes = %#v, want %#v", routeIngress.routes, want)
+	}
+}
+
+func TestStartupRecoveryRestoresServingRoutes(t *testing.T) {
+	running := true
+	stopped := false
+	old := runtime.ContainerInfo{
+		ID: "old-id", Name: "/hv-my-app-web-old", Created: "2026-01-01T00:00:00Z",
+		State: &runtime.ContainerState{Running: &stopped},
+		Config: &runtime.ContainerConfig{Labels: map[string]string{
+			"hardvoxel.service": "web",
+		}},
+		NetworkSettings: &runtime.NetworkSettings{
+			Ports: map[string][]runtime.PortBinding{"80/tcp": {{HostPort: "18080"}}},
+		},
+	}
+	bad := runtime.ContainerInfo{
+		ID: "bad-id", Name: "/hv-my-app-web-bad", Created: "2026-01-02T00:00:00Z",
+		State: &runtime.ContainerState{Running: &running},
+		Config: &runtime.ContainerConfig{Labels: map[string]string{
+			"hardvoxel.service": "web",
+		}},
+	}
+	runtimeClient := &fakeRuntime{containers: map[string][]runtime.ContainerInfo{"my-app": {old, bad}}}
+	routeIngress := &fakeIngress{routes: []ingress.Route{{Host: "stale.example.com", Upstream: "127.0.0.1:19999"}}}
+	deployer, store := newTestDeployer(t, runtimeClient, routeIngress,
+		func(context.Context, runtime.Interface, string, config.Service, string) error { return nil })
+	spec := specFor("my-app", "app.example.com")
+	first, err := store.ApplyProject("my-app", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SucceedDeployment(first.ID); err != nil {
+		t.Fatal(err)
+	}
+	old.Config.Labels["hardvoxel.deployment"] = first.ID
+	second, err := store.ApplyProject("my-app", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad.Config.Labels["hardvoxel.deployment"] = second.ID
+
+	if err := store.MarkInterruptedDeployments(); err != nil {
+		t.Fatal(err)
+	}
+	if err := deployer.Recover(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !containsEvent(runtimeClient.events, "stop:bad-id") || !containsEvent(runtimeClient.events, "remove:bad-id") {
+		t.Fatalf("interrupted deployment container was not removed: %#v", runtimeClient.events)
+	}
+	if !containsEvent(runtimeClient.events, "start:old-id") {
+		t.Fatalf("last successful container was not restarted: %#v", runtimeClient.events)
+	}
+	runtimeClient.containers["my-app"][0].State = &runtime.ContainerState{Running: boolPtr(true)}
+	if err := deployer.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	want := []ingress.Route{{Host: "app.example.com", Upstream: "127.0.0.1:18080"}}
+	if !reflect.DeepEqual(routeIngress.routes, want) {
+		t.Fatalf("routes = %#v, want %#v", routeIngress.routes, want)
+	}
+}
+
 func TestDeployUsesPinnedImage(t *testing.T) {
 	runtimeClient := &fakeRuntime{containers: map[string][]runtime.ContainerInfo{}}
 	deployer, store := newTestDeployer(t, runtimeClient, nil, func(context.Context, runtime.Interface, string, config.Service, string) error { return nil })
