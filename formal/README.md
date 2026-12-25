@@ -79,6 +79,7 @@ and domain-conflict races. Those need separate models or tests.
 
 ## Notes and assumptions
 
+- A feature-necessity audit is in `formal/necessity.md`.
 - `RouteLocked` in the model corresponds to holding `Deployer.routeMu` from
   route switch through `SucceedDeployment`; stop/down also hold it across their
   container and route updates.
