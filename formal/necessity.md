@@ -151,5 +151,5 @@ Previously documented counterexamples:
   (`DeployFinishes`, `CleanupFinishes`, `RecoveryConverges`).
 - Added daemon-level periodic reconcile tests, including retry after a Caddy
   failure, plus deploy route-failure and startup-recovery sequence tests.
-- Remaining test gaps: alpha-schema e2e migration and `--local` execution
-  coverage.
+- Added `--local` CLI execution tests and an e2e check that a pre-existing
+  alpha-labeled container is removed by a daemon deploy.

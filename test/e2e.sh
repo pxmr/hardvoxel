@@ -194,6 +194,19 @@ CONTAINER="$("$RUNTIME" ps -q --filter "label=hardvoxel.project=$PROJECT_A" --fi
 [[ "$("$RUNTIME" exec "$CONTAINER" printenv DB_PASSWORD)" == "s3cret" ]] ||
   die "secret environment variable was not set"
 
+# Alpha CLI containers have project/service labels but no deployment label.
+# A daemon deploy must stop/remove them and switch to the new deployment.
+LEGACY_NAME="alpha-legacy-${PROJECT_A}"
+"$RUNTIME" run -d --name "$LEGACY_NAME" \
+  --label "hardvoxel.project=${PROJECT_A}" \
+  --label "hardvoxel.service=web" \
+  nginx:1.27-alpine >/dev/null
+cli up --config "$BASE/alpha.json" --server e2e --force >/dev/null
+if "$RUNTIME" inspect "$LEGACY_NAME" >/dev/null 2>&1; then
+  die "legacy alpha container was not removed"
+fi
+assert_ok a.test
+
 cli up --config "$BASE/beta.json" --server e2e >/dev/null
 assert_ok a.test
 assert_ok b.test
