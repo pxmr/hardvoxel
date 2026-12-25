@@ -100,7 +100,7 @@ Previously documented counterexamples:
 - Runtime adapter parity for Docker and Podman.
 - `stop` versus `down` semantics.
 
-## Removal candidates requiring a product decision
+## Product decisions and operational settings
 
 1. **Alpha migration path**
    - Code: legacy container detection in `internal/deployer/deployer.go`
@@ -118,11 +118,10 @@ Previously documented counterexamples:
    - Keep if local development is part of the product; otherwise it remains a
      self-contained removal candidate.
 
-3. **Deployment retention defaults**
-   - Defaults in `internal/deployer` are 10 deployments / 30 days; daemon flags
-     do not expose them.
-   - Not a safety requirement, but needed to bound history; exposing flags is
-     preferable to deleting retention.
+3. **Deployment retention settings**
+   - Defaults are 10 deployments / 30 days, now exposed as
+     `--retention-keep` and `--retention-days`. Keep; this is operational
+     tuning rather than a removal candidate.
 
 4. **Recreate vs rolling strategies**
    - Recreate is required for volume and port constraints; removing it would
@@ -159,6 +158,8 @@ Previously documented counterexamples:
   first-claim conflict contract.
 - Added `--local` CLI execution tests and an e2e check that a pre-existing
   alpha-labeled container is removed by a daemon deploy.
+- Exposed `--retention-keep` and `--retention-days` on the daemon with flag
+  validation tests and daemon `New`/`Close` lifecycle coverage.
 
 ## Coverage and dead-code pass
 
@@ -178,9 +179,8 @@ Previously documented counterexamples:
   - `runtime`: 52.9%
   - `deployer`: 51.5%
   - `api`: 49.5%
-  - `cli`: 18.9%, `daemon`: 9.3% (lifecycle and remote commands are heavily
-    exercised by the Podman/Caddy e2e suite and fake-runner tests)
-  - `cmd/*`: 0% unit coverage, covered by e2e/installer tests
-- Remaining unit-coverage gaps are mostly CLI remote commands, daemon
-  `New/Start/Close` lifecycle, and real runtime CLI parsing; no additional dead
-  production code was found.
+  - `cli`: 18.9% (remote commands exercised heavily by e2e/fake-runner tests)
+  - `daemon`: 50.5%, `cmd/hardvoxel-daemon`: 54.3%
+  - `cmd/hardvoxel`: 0% unit coverage, covered by e2e/installer tests
+- Remaining unit-coverage gaps are mostly CLI remote commands and real runtime
+  CLI parsing; no additional dead production code was found.

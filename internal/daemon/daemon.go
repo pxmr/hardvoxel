@@ -34,6 +34,8 @@ type Options struct {
 	CaddyAdminSocket  string
 	ControlHost       string
 	ReconcileInterval time.Duration
+	RetentionKeep     int
+	RetentionDays     int
 	RuntimeCommand    string
 	Version           string
 	Logger            *slog.Logger
@@ -81,6 +83,12 @@ func New(options Options) (*Daemon, error) {
 	if options.ReconcileInterval < 0 {
 		options.ReconcileInterval = 0
 	}
+	if options.RetentionKeep <= 0 {
+		options.RetentionKeep = 10
+	}
+	if options.RetentionDays <= 0 {
+		options.RetentionDays = 30
+	}
 	if options.Version == "" {
 		options.Version = version.Version
 	}
@@ -116,6 +124,8 @@ func New(options Options) (*Daemon, error) {
 		Ingress:       routeIngress,
 		SecretRoot:    options.SecretRoot,
 		SecretRunRoot: options.SecretRunRoot,
+		RetentionKeep: options.RetentionKeep,
+		RetentionDays: options.RetentionDays,
 		Logger:        options.Logger,
 	})
 	if err != nil {

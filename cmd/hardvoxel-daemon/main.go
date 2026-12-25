@@ -69,6 +69,8 @@ func parseArgs(args []string) (daemon.Options, bool, error) {
 		SecretRoot:        "/var/lib/hardvoxel/secrets",
 		SecretRunRoot:     "/var/lib/hardvoxel/run/secrets",
 		ReconcileInterval: 30 * time.Second,
+		RetentionKeep:     10,
+		RetentionDays:     30,
 		Version:           version.Version,
 	}
 
@@ -82,6 +84,8 @@ func parseArgs(args []string) (daemon.Options, bool, error) {
 	caddyAdmin := fs.String("caddy-admin", "", "Caddy admin URL or unix//path")
 	controlHost := fs.String("control-host", "", "control-plane hostname")
 	reconcile := fs.Duration("reconcile-interval", options.ReconcileInterval, "route reconciliation interval; 0 disables")
+	retentionKeep := fs.Int("retention-keep", options.RetentionKeep, "deployments retained per project")
+	retentionDays := fs.Int("retention-days", options.RetentionDays, "deployment retention age in days")
 	help := fs.Bool("help", false, "show help")
 	helpShort := fs.Bool("h", false, "show help")
 
@@ -107,6 +111,8 @@ func parseArgs(args []string) (daemon.Options, bool, error) {
 	options.SecretRunRoot = *secretRunRoot
 	options.ControlHost = *controlHost
 	options.ReconcileInterval = *reconcile
+	options.RetentionKeep = *retentionKeep
+	options.RetentionDays = *retentionDays
 	if *caddyAdmin != "" {
 		if strings.HasPrefix(*caddyAdmin, "unix//") {
 			options.CaddyAdminSocket = strings.TrimPrefix(*caddyAdmin, "unix/")
@@ -128,6 +134,12 @@ func parseArgs(args []string) (daemon.Options, bool, error) {
 	}
 	if options.SecretRunRoot == "" {
 		return options, false, fmt.Errorf("--secret-run-root cannot be empty")
+	}
+	if options.RetentionKeep <= 0 {
+		return options, false, fmt.Errorf("--retention-keep must be positive")
+	}
+	if options.RetentionDays <= 0 {
+		return options, false, fmt.Errorf("--retention-days must be positive")
 	}
 	return options, false, nil
 }
@@ -165,6 +177,8 @@ Options:
   --control-host <host>   Control-plane hostname for config validation
   --reconcile-interval <duration>
                           Route reconciliation interval (default: 30s; 0 disables)
+  --retention-keep <n>    Deployments retained per project (default: 10)
+  --retention-days <n>    Deployment retention age in days (default: 30)
   -h, --help              Show this message
 `)
 }

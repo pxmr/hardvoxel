@@ -132,6 +132,30 @@ func newReconcileTestDaemon(t *testing.T, failCalls int) (*Daemon, *flakyIngress
 	}, routeIngress
 }
 
+func TestNewAndClose(t *testing.T) {
+	dir := t.TempDir()
+	d, err := New(Options{
+		StatePath:         filepath.Join(dir, "state.db"),
+		APIHost:           "127.0.0.1",
+		APIPort:           18787,
+		AdminSocket:       filepath.Join(dir, "admin.sock"),
+		SecretRoot:        filepath.Join(dir, "secrets"),
+		SecretRunRoot:     filepath.Join(dir, "run"),
+		ReconcileInterval: 2 * time.Second,
+		RetentionKeep:     5,
+		RetentionDays:     7,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Deployer == nil || d.interval != 2*time.Second {
+		t.Fatalf("daemon = %#v", d)
+	}
+	if err := d.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestReconcileLoopRepairsDriftedRoutes(t *testing.T) {
 	d, routeIngress := newReconcileTestDaemon(t, 0)
 	done := make(chan struct{})
