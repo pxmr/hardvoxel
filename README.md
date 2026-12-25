@@ -59,11 +59,11 @@ Then use the embedded local target (the default when no server is configured):
 
 Open <http://localhost:8080>.
 
-The local target runs the same deploy engine, SQLite state, health gate, and history as the
-daemon, with state under `.hardvoxel/`, direct Docker/Podman access, and no Caddy/TLS. Local
-configs may use explicit `ports` and bind mounts; daemon configs require `domain` + `port` for
-HTTP services and named volumes. `hardvoxel login` switches to a server; `hardvoxel server use
-local` switches back.
+The local target runs the same deploy engine, SQLite state, health gate, history, secrets, and admin
+commands as the daemon, with state under `.hardvoxel/`, direct Docker/Podman access, and no
+Caddy/TLS. Local configs may use explicit `ports` and bind mounts; daemon configs require `domain` +
+`port` for HTTP services and named volumes. `hardvoxel login` switches to a server; `hardvoxel server
+use local` switches back.
 
 ## Server install (v0.1.0)
 

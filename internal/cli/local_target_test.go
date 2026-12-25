@@ -227,6 +227,43 @@ func TestLocalTargetUpStatusDown(t *testing.T) {
 	}
 }
 
+func TestLocalTargetAdminAndSecret(t *testing.T) {
+	configPath := writeLocalConfig(t, `{"project":"my-app","services":{"web":{"image":"nginx"}}}`)
+	t.Setenv("HARDVOXEL_CONFIG", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("HARDVOXEL_URL", "")
+	t.Setenv("HARDVOXEL_TOKEN", "")
+	docker := newLocalDocker()
+
+	out, err := runCLIWithRunner(t, docker, "admin", "token", "create", "--name", "ci", "--scopes", "read", "--config", configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "Token created") {
+		t.Fatalf("token create output = %q", out)
+	}
+	out, err = runCLIWithRunner(t, docker, "admin", "token", "list", "--config", configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "ci") || !strings.Contains(out, "read") {
+		t.Fatalf("token list output = %q", out)
+	}
+	out, err = runCLIWithRunner(t, docker, "admin", "audit", "--config", configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "token.create") {
+		t.Fatalf("audit output = %q", out)
+	}
+	out, err = runCLIWithRunner(t, docker, "secret", "list", "--project", "my-app", "--config", configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "no secrets for my-app") {
+		t.Fatalf("secret list output = %q", out)
+	}
+}
+
 func TestServerLocalTargetSelection(t *testing.T) {
 	configPath := filepath.Join(t.TempDir(), "config.json")
 	t.Setenv("HARDVOXEL_CONFIG", configPath)

@@ -115,8 +115,10 @@ Previously documented counterexamples:
      configured server the CLI uses the embedded local node; `server use local`
      returns to it. It shares the same deploy engine, SQLite state, health gate,
      and API as the daemon, with Docker/Podman direct and no Caddy/TLS.
-   - Covered by CLI execution tests with a fake Docker runner. Product
-     decision: keep.
+   - Covered by CLI execution tests with a fake Docker runner; admin/secret
+     commands route through the same local node, and a project-local file lock
+     prevents concurrent local invocations from racing on `.hardvoxel/`.
+     Product decision: keep.
 
 3. **Deployment retention settings**
    - Defaults are 10 deployments / 30 days, now exposed as
@@ -159,6 +161,8 @@ Previously documented counterexamples:
 - Added local-target CLI execution tests and removed the alpha legacy migration
   path (legacy container handling, migration docs, and migration-specific
   tests).
+- Added local admin/secret parity, a project-local state lock, and removed the
+  remaining pre-Go installer migration.
 - Exposed `--retention-keep` and `--retention-days` on the daemon with flag
   validation tests and daemon `New`/`Close` lifecycle coverage.
 - Added CLI remote command tests (`up`, `status`, `deployments`, `logs`, `down`,

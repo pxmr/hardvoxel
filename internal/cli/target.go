@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -40,29 +41,58 @@ func localRuntimeCommand() string {
 	return "docker"
 }
 
-func openClient(server Server, flags Flags, deps Dependencies) (*APIClient, error) {
-	if !server.Local {
-		return NewAPIClient(server), nil
-	}
+func startLocalNode(flags Flags, deps Dependencies) (*localnode.Node, error) {
 	runtimeClient := runtime.New(localRuntimeCommand())
 	if deps.Exec != nil {
 		runtimeClient.Runner = deps.Exec
 	}
-	node, err := localnode.Start(configDir(flags.Config), version.Version, runtimeClient)
+	return localnode.Start(configDir(flags.Config), version.Version, runtimeClient)
+}
+
+func localTransport(socket string) *http.Transport {
+	transport := &http.Transport{}
+	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+		dialer := net.Dialer{Timeout: 10 * time.Second}
+		return dialer.DialContext(ctx, "unix", socket)
+	}
+	return transport
+}
+
+func openClient(server Server, flags Flags, deps Dependencies) (*APIClient, error) {
+	if !server.Local {
+		return NewAPIClient(server), nil
+	}
+	node, err := startLocalNode(flags, deps)
 	if err != nil {
 		return nil, err
 	}
-	transport := &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			dialer := net.Dialer{Timeout: 10 * time.Second}
-			return dialer.DialContext(ctx, "unix", node.Socket())
-		},
-	}
 	return &APIClient{
 		Server:    Server{URL: "http://local", Token: "local", Local: true},
-		HTTP:      &http.Client{Transport: transport, Timeout: 30 * time.Second},
+		HTTP:      &http.Client{Transport: localTransport(node.Socket()), Timeout: 30 * time.Second},
 		closeFunc: node.Close,
 	}, nil
+}
+
+func openAdminClient(flags Flags, deps Dependencies, kind string) (*AdminClient, func() error, error) {
+	if fileExists(flags.AdminSocket) {
+		return NewAdminClient(flags.AdminSocket), func() error { return nil }, nil
+	}
+	server, err := resolveTarget(flags)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !server.Local {
+		return nil, nil, fmt.Errorf("%s commands need the local admin socket at %s or --ssh <target>", kind, flags.AdminSocket)
+	}
+	node, err := startLocalNode(flags, deps)
+	if err != nil {
+		return nil, nil, err
+	}
+	client := &AdminClient{
+		Socket: node.Socket(),
+		HTTP:   &http.Client{Transport: localTransport(node.Socket()), Timeout: 30 * time.Second},
+	}
+	return client, node.Close, nil
 }
 
 func apiFor(flags Flags, deps Dependencies) (*APIClient, error) {

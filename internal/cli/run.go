@@ -68,9 +68,9 @@ func RunWith(ctx context.Context, args []string, out, errOut io.Writer, deps Dep
 	case "server":
 		return serverCommand(rest, flags, out)
 	case "admin":
-		return adminCommand(ctx, rest, flags, out, deps.SSH)
+		return adminCommand(ctx, rest, flags, out, deps)
 	case "secret":
-		return secretCommand(ctx, rest, flags, out, deps.SSH)
+		return secretCommand(ctx, rest, flags, out, deps)
 	case "backup":
 		return backupCommand(ctx, flags, out)
 	case "control-host":

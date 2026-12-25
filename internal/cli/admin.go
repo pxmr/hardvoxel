@@ -16,7 +16,7 @@ import (
 	"github.com/pxmr/hardvoxel/internal/config"
 )
 
-func adminCommand(ctx context.Context, args []string, flags Flags, out io.Writer, sshRunner command.SSHRunner) error {
+func adminCommand(ctx context.Context, args []string, flags Flags, out io.Writer, deps Dependencies) error {
 	if len(args) == 0 {
 		return fmt.Errorf("usage: hardvoxel admin token|audit|volume")
 	}
@@ -85,6 +85,7 @@ func adminCommand(ctx context.Context, args []string, flags Flags, out io.Writer
 	}
 
 	if ssh != "" && !hasLocal {
+		sshRunner := deps.SSH
 		if sshRunner == nil {
 			sshRunner = command.SSH{}
 		}
@@ -94,11 +95,11 @@ func adminCommand(ctx context.Context, args []string, flags Flags, out io.Writer
 		}
 		return nil
 	}
-	if !hasLocal {
-		return fmt.Errorf("admin commands need the local admin socket at %s or --ssh <target>", flags.AdminSocket)
+	client, cleanup, err := openAdminClient(flags, deps, "admin")
+	if err != nil {
+		return err
 	}
-
-	client := NewAdminClient(flags.AdminSocket)
+	defer cleanup()
 	switch section {
 	case "audit":
 		data, err := client.Do(ctx, http.MethodGet, "/v1/admin/audit?limit="+strconv.Itoa(flags.Limit), nil)
@@ -303,7 +304,7 @@ func (t tokenView) LastUsedLabel() string {
 	return *t.LastUsedAt
 }
 
-func secretCommand(ctx context.Context, args []string, flags Flags, out io.Writer, sshRunner command.SSHRunner) error {
+func secretCommand(ctx context.Context, args []string, flags Flags, out io.Writer, deps Dependencies) error {
 	if len(args) == 0 {
 		return fmt.Errorf("usage: hardvoxel secret set|list|rm")
 	}
@@ -316,9 +317,6 @@ func secretCommand(ctx context.Context, args []string, flags Flags, out io.Write
 	if err != nil {
 		return err
 	}
-	if !hasLocal && ssh == "" {
-		return fmt.Errorf("secret commands need the local admin socket at %s or --ssh <target>", flags.AdminSocket)
-	}
 	project := flags.Project
 	if project == "" {
 		cwd, _ := os.Getwd()
@@ -328,7 +326,17 @@ func secretCommand(ctx context.Context, args []string, flags Flags, out io.Write
 		}
 		project = spec.Project
 	}
-	if !hasLocal {
+	if !hasLocal && ssh == "" {
+		server, err := resolveTarget(flags)
+		if err != nil {
+			return err
+		}
+		if !server.Local {
+			return fmt.Errorf("secret commands need the local admin socket at %s or --ssh <target>", flags.AdminSocket)
+		}
+	}
+	if !hasLocal && ssh != "" {
+		sshRunner := deps.SSH
 		if sshRunner == nil {
 			sshRunner = command.SSH{}
 		}
@@ -361,7 +369,11 @@ func secretCommand(ctx context.Context, args []string, flags Flags, out io.Write
 		}
 		return nil
 	}
-	client := NewAdminClient(flags.AdminSocket)
+	client, cleanup, err := openAdminClient(flags, deps, "secret")
+	if err != nil {
+		return err
+	}
+	defer cleanup()
 	base := "/v1/admin/secrets/" + url.PathEscape(project)
 
 	switch action {

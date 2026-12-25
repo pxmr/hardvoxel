@@ -10,7 +10,6 @@ CADDY_SHA_ARM64="9e5e76d7888542924de2c25353ae87c5f77e2a22c5b1198633cae1368892228
 INSTALL_ROOT="/opt/hardvoxel"
 RELEASES_DIR="${INSTALL_ROOT}/releases"
 CURRENT_LINK="${INSTALL_ROOT}/current"
-APP_DIR="${INSTALL_ROOT}/app"
 STATE_DIR="/var/lib/hardvoxel"
 CADDY_STATE_DIR="/var/lib/hardvoxel-caddy"
 CONFIG_DIR="/etc/hardvoxel"
@@ -159,7 +158,7 @@ parse_args() {
   if [[ $UNINSTALL -eq 0 ]]; then
     CONTROL_HOST="${CONTROL_HOST,,}"
     CONTROL_HOST="${CONTROL_HOST%.}"
-    if [[ -z "$CONTROL_HOST" && $UPGRADE -eq 0 && ! -e "$CURRENT_LINK" && ! -d "$APP_DIR" ]]; then
+    if [[ -z "$CONTROL_HOST" && $UPGRADE -eq 0 && ! -e "$CURRENT_LINK" ]]; then
       die "--control-host is required"
     fi
   fi
@@ -224,12 +223,12 @@ check_runtime() {
 }
 
 detect_install() {
-  if [[ $UPGRADE -eq 0 && ( -e "$CURRENT_LINK" || -d "$APP_DIR" ) ]]; then
+  if [[ $UPGRADE -eq 0 && -e "$CURRENT_LINK" ]]; then
     log "Existing installation detected; upgrading it"
     UPGRADE=1
   fi
 
-  if [[ $UPGRADE -eq 1 && ! -e "$CURRENT_LINK" && ! -d "$APP_DIR" ]]; then
+  if [[ $UPGRADE -eq 1 && ! -e "$CURRENT_LINK" ]]; then
     die "no existing Hardvoxel installation was found"
   fi
 }
@@ -430,13 +429,6 @@ prepare_current() {
     die "${CURRENT_LINK} exists and is not a symlink"
   fi
 
-  if [[ -d "$APP_DIR" ]]; then
-    local legacy
-    legacy="${RELEASES_DIR}/legacy-$(date +%Y%m%d%H%M%S)"
-    log "Moving the pre-Go app directory to ${legacy##*/}"
-    mv "$APP_DIR" "$legacy"
-    warn "automatic rollback to the pre-Go release is not available"
-  fi
 }
 
 install_wrappers() {
