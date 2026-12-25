@@ -86,9 +86,17 @@ func (f *fakeRuntime) Logs(ctx context.Context, id string, follow bool, tail int
 	return exec.Command("true"), nil
 }
 
-type fakeIngress struct{ routes []ingress.Route }
+type fakeIngress struct {
+	routes      []ingress.Route
+	onSetRoutes func() error
+}
 
 func (f *fakeIngress) SetRoutes(ctx context.Context, routes []ingress.Route) error {
+	if f.onSetRoutes != nil {
+		if err := f.onSetRoutes(); err != nil {
+			return err
+		}
+	}
 	f.routes = append([]ingress.Route{}, routes...)
 	return nil
 }
@@ -159,6 +167,50 @@ func TestDeployRoutesAndRemovesOld(t *testing.T) {
 	}
 	if !containsEvent(runtimeClient.events, "stop:old-id") || !containsEvent(runtimeClient.events, "remove:old-id") {
 		t.Fatalf("events = %#v", runtimeClient.events)
+	}
+}
+
+func TestDeployCommitFailureKeepsOldContainer(t *testing.T) {
+	runtimeClient := &fakeRuntime{containers: map[string][]runtime.ContainerInfo{}}
+	routeIngress := &fakeIngress{}
+	deployer, store := newTestDeployer(t, runtimeClient, routeIngress, func(context.Context, runtime.Interface, string, config.Service, string) error { return nil })
+	spec := specFor("my-app", "app.example.com")
+
+	first, err := store.ApplyProject("my-app", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := deployer.Deploy(context.Background(), "my-app", spec, first.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	old := runtime.ContainerInfo{
+		ID: "old-id", Name: "/hv-my-app-web-" + first.ID, Created: "2026-01-01T00:00:00Z",
+		State: &runtime.ContainerState{Running: boolPtr(true)},
+		Config: &runtime.ContainerConfig{Labels: map[string]string{
+			"hardvoxel.service":    "web",
+			"hardvoxel.deployment": first.ID,
+		}},
+	}
+	runtimeClient.containers["my-app"] = []runtime.ContainerInfo{old}
+	runtimeClient.events = nil
+	routeIngress.onSetRoutes = func() error {
+		// Force SucceedDeployment to fail after the route switch.
+		return store.Close()
+	}
+
+	second, err := store.ApplyProject("my-app", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := deployer.Deploy(context.Background(), "my-app", spec, second.ID, nil); err == nil {
+		t.Fatal("expected deploy to fail when the state store is closed")
+	}
+	if containsEvent(runtimeClient.events, "stop:old-id") || containsEvent(runtimeClient.events, "remove:old-id") {
+		t.Fatalf("old container was retired before the deployment committed: %#v", runtimeClient.events)
+	}
+	if !containsEvent(runtimeClient.events, "remove:id-"+runtime.ContainerName("my-app", "web", second.ID)) {
+		t.Fatalf("new container was not cleaned up: %#v", runtimeClient.events)
 	}
 }
 

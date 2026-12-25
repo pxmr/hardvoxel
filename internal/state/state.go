@@ -354,6 +354,9 @@ func (s *Store) CreateDeployment(project string, spec config.Config) (*Deploymen
 	if err := ensureNoActiveDeployment(tx, project); err != nil {
 		return nil, err
 	}
+	if _, err := tx.Exec("UPDATE projects SET stopped_at = NULL WHERE name = ?", project); err != nil {
+		return nil, err
+	}
 	if _, err := tx.Exec(
 		`INSERT INTO deployments (id, project, spec_json, status, created_at)
 		 VALUES (?, ?, ?, ?, ?)`,

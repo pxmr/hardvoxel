@@ -2,7 +2,7 @@ VERSION ?= 0.1.0
 GO ?= go
 LDFLAGS := -s -w -X github.com/pxmr/hardvoxel/internal/version.Version=$(VERSION)
 
-.PHONY: build test vet e2e sandbox registry ssh-admin vm release clean
+.PHONY: build test vet formal e2e sandbox registry ssh-admin vm release clean
 
 build:
 	mkdir -p dist
@@ -14,6 +14,9 @@ test:
 
 vet:
 	$(GO) vet ./...
+
+formal:
+	./formal/check.sh
 
 e2e: build
 	HARDVOXEL_CLI=$(CURDIR)/dist/hardvoxel \

@@ -194,6 +194,43 @@ func TestSucceedDeploymentPublishesCurrent(t *testing.T) {
 	}
 }
 
+func TestCreateDeploymentClearsStopped(t *testing.T) {
+	store := openTest(t)
+	spec := testSpec()
+	first, err := store.ApplyProject("my-app", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SucceedDeployment(first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.MarkProjectStopped("my-app"); err != nil {
+		t.Fatal(err)
+	}
+	project, err := store.GetProject("my-app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if project.StoppedAt == nil {
+		t.Fatal("project should be stopped")
+	}
+
+	rollback, err := store.CreateDeployment("my-app", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rollback.Status != "pending" {
+		t.Fatalf("status = %s", rollback.Status)
+	}
+	project, err = store.GetProject("my-app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if project.StoppedAt != nil {
+		t.Fatal("rollback must clear stopped_at")
+	}
+}
+
 func TestUnchangedDeployment(t *testing.T) {
 	store := openTest(t)
 	spec := testSpec()

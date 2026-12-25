@@ -37,3 +37,7 @@ dist-ssr
 # Local product notes
 docs/*
 research/
+
+# TLA+ model-checker output
+formal/states/
+formal/*_TTrace_*

@@ -262,8 +262,8 @@ func (d *Deployer) Deploy(ctx context.Context, project string, spec config.Confi
 		return fail(err)
 	}
 
+	overrides := map[string]ingress.Route{}
 	if d.ingress != nil {
-		overrides := map[string]ingress.Route{}
 		for _, item := range prepared {
 			service := spec.Services[item.service]
 			if service.Domain == nil || service.Port == nil {
@@ -282,15 +282,9 @@ func (d *Deployer) Deploy(ctx context.Context, project string, spec config.Confi
 				Upstream: "127.0.0.1:" + hostPort,
 			}
 		}
-		if err := d.withRouteLock(func() error {
-			routes, err := d.collectRoutes(ctx, map[string]config.Config{project: spec}, overrides)
-			if err != nil {
-				return err
-			}
-			return d.ingress.SetRoutes(ctx, routes)
-		}); err != nil {
-			return fail(err)
-		}
+	}
+	if err := d.activateDeployment(ctx, project, spec, overrides, deploymentID); err != nil {
+		return fail(err)
 	}
 
 	for _, old := range existing {
@@ -311,9 +305,6 @@ func (d *Deployer) Deploy(ctx context.Context, project string, spec config.Confi
 		d.cleanupSecretCopies(strings.TrimPrefix(old.Name, "/"))
 	}
 
-	if err := d.state.SucceedDeployment(deploymentID); err != nil {
-		return fail(err)
-	}
 	d.prune(project)
 	return nil
 }
@@ -569,6 +560,26 @@ func (d *Deployer) withRouteLock(fn func() error) error {
 	return fn()
 }
 
+// activateDeployment switches the route and commits the deployment while
+// holding the route lock. Other projects rebuild the complete route set from
+// state; without holding the lock across the commit, another project could
+// snapshot routes while this deployment is still running and remove its route.
+func (d *Deployer) activateDeployment(ctx context.Context, project string, spec config.Config, overrides map[string]ingress.Route, deploymentID string) error {
+	if d.ingress == nil {
+		return d.state.SucceedDeployment(deploymentID)
+	}
+	return d.withRouteLock(func() error {
+		routes, err := d.collectRoutes(ctx, map[string]config.Config{project: spec}, overrides)
+		if err != nil {
+			return err
+		}
+		if err := d.ingress.SetRoutes(ctx, routes); err != nil {
+			return err
+		}
+		return d.state.SucceedDeployment(deploymentID)
+	})
+}
+
 func (d *Deployer) collectRoutes(ctx context.Context, projectSpecs map[string]config.Config, overrides map[string]ingress.Route) ([]ingress.Route, error) {
 	projects, err := d.state.ListProjects()
 	if err != nil {
@@ -632,12 +643,19 @@ func (d *Deployer) reconcileRoutes(ctx context.Context) error {
 		return nil
 	}
 	return d.withRouteLock(func() error {
-		routes, err := d.collectRoutes(ctx, nil, nil)
-		if err != nil {
-			return err
-		}
-		return d.ingress.SetRoutes(ctx, routes)
+		return d.reconcileRoutesLocked(ctx)
 	})
+}
+
+func (d *Deployer) reconcileRoutesLocked(ctx context.Context) error {
+	if d.ingress == nil {
+		return nil
+	}
+	routes, err := d.collectRoutes(ctx, nil, nil)
+	if err != nil {
+		return err
+	}
+	return d.ingress.SetRoutes(ctx, routes)
 }
 
 // Reconcile reapplies the current route set when no deployment is active.
@@ -708,25 +726,27 @@ func (d *Deployer) Stop(ctx context.Context, project string) error {
 	d.begin()
 	defer d.end()
 
-	containers, err := d.runtime.ListContainers(ctx, project)
-	if err != nil {
-		return err
-	}
-	for _, container := range containers {
-		if !container.Running() {
-			continue
-		}
-		if err := d.runtime.Stop(ctx, container.ID, 10); err != nil {
+	return d.withRouteLock(func() error {
+		containers, err := d.runtime.ListContainers(ctx, project)
+		if err != nil {
 			return err
 		}
-	}
-	if err := d.state.MarkProjectStopped(project); err != nil {
-		return err
-	}
-	if err := d.reconcileRoutes(ctx); err != nil {
-		d.logger.Warn("could not reconcile routes after stop", "error", err)
-	}
-	return nil
+		for _, container := range containers {
+			if !container.Running() {
+				continue
+			}
+			if err := d.runtime.Stop(ctx, container.ID, 10); err != nil {
+				return err
+			}
+		}
+		if err := d.state.MarkProjectStopped(project); err != nil {
+			return err
+		}
+		if err := d.reconcileRoutesLocked(ctx); err != nil {
+			d.logger.Warn("could not reconcile routes after stop", "error", err)
+		}
+		return nil
+	})
 }
 
 // Down removes a project's containers and network.
@@ -737,32 +757,34 @@ func (d *Deployer) Down(ctx context.Context, project string) error {
 	d.begin()
 	defer d.end()
 
-	containers, err := d.runtime.ListContainers(ctx, project)
-	if err != nil {
-		return err
-	}
-	for _, container := range containers {
-		if container.Running() {
-			if err := d.runtime.Stop(ctx, container.ID, 10); err != nil {
-				d.logger.Warn("could not stop container", "id", container.ID, "error", err)
+	return d.withRouteLock(func() error {
+		containers, err := d.runtime.ListContainers(ctx, project)
+		if err != nil {
+			return err
+		}
+		for _, container := range containers {
+			if container.Running() {
+				if err := d.runtime.Stop(ctx, container.ID, 10); err != nil {
+					d.logger.Warn("could not stop container", "id", container.ID, "error", err)
+				}
 			}
+			if err := d.runtime.Remove(ctx, container.ID); err != nil {
+				d.logger.Warn("could not remove container", "id", container.ID, "error", err)
+				continue
+			}
+			d.cleanupSecretCopies(strings.TrimPrefix(container.Name, "/"))
 		}
-		if err := d.runtime.Remove(ctx, container.ID); err != nil {
-			d.logger.Warn("could not remove container", "id", container.ID, "error", err)
-			continue
+		if err := d.runtime.RemoveNetwork(ctx, project); err != nil {
+			return err
 		}
-		d.cleanupSecretCopies(strings.TrimPrefix(container.Name, "/"))
-	}
-	if err := d.runtime.RemoveNetwork(ctx, project); err != nil {
-		return err
-	}
-	if err := d.state.MarkProjectStopped(project); err != nil {
-		return err
-	}
-	if err := d.reconcileRoutes(ctx); err != nil {
-		d.logger.Warn("could not reconcile routes after down", "error", err)
-	}
-	return nil
+		if err := d.state.MarkProjectStopped(project); err != nil {
+			return err
+		}
+		if err := d.reconcileRoutesLocked(ctx); err != nil {
+			d.logger.Warn("could not reconcile routes after down", "error", err)
+		}
+		return nil
+	})
 }
 
 // Drain waits for active deployments to finish.
