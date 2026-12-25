@@ -36,7 +36,7 @@ This produces `dist/hardvoxel` and `dist/hardvoxel-daemon`.
 
 ## Quickstart (local Docker)
 
-Create a `hardvoxel.json`:
+Create a `hardvoxel.json` (or run `hardvoxel init my-app` to generate a starter config):
 
 ```json
 {

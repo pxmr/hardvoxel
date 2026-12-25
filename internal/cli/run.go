@@ -51,6 +51,8 @@ func RunWith(ctx context.Context, args []string, out, errOut io.Writer, deps Dep
 	switch commandName {
 	case "login":
 		return login(ctx, rest, flags, out)
+	case "init":
+		return initCommand(rest, flags, out)
 	case "up":
 		return up(ctx, flags, out, deps)
 	case "status":
@@ -85,6 +87,7 @@ func helpText() string {
 
 Usage:
   hardvoxel login <url> [--server <name>] [--ssh <user@host>]
+  hardvoxel init [project] [--config <file>] [--force]
   hardvoxel up [--config <file>] [--server <name>] [--force] [--json]
   hardvoxel status [project] [--server <name>] [--json]
   hardvoxel deployments [project] [--server <name>] [--json]

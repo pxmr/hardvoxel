@@ -165,6 +165,8 @@ Previously documented counterexamples:
   remaining pre-Go installer migration.
 - Added local stop/rollback/deployments/logs tests, capability rejection tests,
   concurrent-command lock coverage, and server/context switching tests.
+- Added `hardvoxel init` starter-config generation with overwrite protection and
+  JSON output, plus CLI tests.
 - Exposed `--retention-keep` and `--retention-days` on the daemon with flag
   validation tests and daemon `New`/`Close` lifecycle coverage.
 - Added CLI remote command tests (`up`, `status`, `deployments`, `logs`, `down`,

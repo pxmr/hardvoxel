@@ -78,6 +78,7 @@ local state.
 
 ## Commands
 
+- \`init [project]\`: generate a starter \`hardvoxel.json\`.
 - \`login <url>\`: store a server URL and token locally.
 - up [--force]: apply hardvoxel.json; skip unchanged, or force a redeploy.
 - status: show the project and latest deployment.
