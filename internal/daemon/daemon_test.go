@@ -5,6 +5,9 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
+	"net/http"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"sync"
@@ -130,6 +133,50 @@ func newReconcileTestDaemon(t *testing.T, failCalls int) (*Daemon, *flakyIngress
 		logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
 		stop:     make(chan struct{}),
 	}, routeIngress
+}
+
+func TestStartAndClose(t *testing.T) {
+	dir := t.TempDir()
+	probe, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := probe.Addr().(*net.TCPAddr).Port
+	_ = probe.Close()
+	adminSocket := filepath.Join(dir, "admin.sock")
+	d, err := New(Options{
+		StatePath:         filepath.Join(dir, "state.db"),
+		APIHost:           "127.0.0.1",
+		APIPort:           port,
+		AdminSocket:       adminSocket,
+		SecretRoot:        filepath.Join(dir, "secrets"),
+		SecretRunRoot:     filepath.Join(dir, "run"),
+		ReconcileInterval: 0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	address := d.APIAddr()
+	if address == nil {
+		t.Fatal("daemon did not bind an API listener")
+	}
+	response, err := http.Get("http://" + address.String() + "/v1/health")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("health status = %d", response.StatusCode)
+	}
+	if err := d.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(adminSocket); !os.IsNotExist(err) {
+		t.Fatalf("admin socket still exists: err = %v", err)
+	}
 }
 
 func TestNewAndClose(t *testing.T) {

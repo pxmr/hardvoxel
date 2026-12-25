@@ -160,6 +160,9 @@ Previously documented counterexamples:
   alpha-labeled container is removed by a daemon deploy.
 - Exposed `--retention-keep` and `--retention-days` on the daemon with flag
   validation tests and daemon `New`/`Close` lifecycle coverage.
+- Added CLI remote command tests (`up`, `status`, `deployments`, `logs`, `down`,
+  `stop`, `rollback`, local admin/secret commands) and daemon `Start`/`Close`
+  lifecycle coverage.
 - Added recreate and two-project/two-service liveness model configurations.
 
 ## Coverage and dead-code pass
@@ -180,8 +183,9 @@ Previously documented counterexamples:
   - `runtime`: 52.9%
   - `deployer`: 51.5%
   - `api`: 49.5%
-  - `cli`: 18.9% (remote commands exercised heavily by e2e/fake-runner tests)
-  - `daemon`: 50.5%, `cmd/hardvoxel-daemon`: 54.3%
+  - `cli`: 58.3%, `daemon`: 71.2%
+  - `cmd/hardvoxel-daemon`: 54.3%
   - `cmd/hardvoxel`: 0% unit coverage, covered by e2e/installer tests
-- Remaining unit-coverage gaps are mostly CLI remote commands and real runtime
-  CLI parsing; no additional dead production code was found.
+- Remaining unit-coverage gaps are mostly real runtime CLI parsing, interactive
+  prompt input, and the `cmd/hardvoxel` entry point; no additional dead
+  production code was found.
