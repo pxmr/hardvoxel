@@ -453,6 +453,8 @@ The pure decision layer is tested without IO. The imperative shell is tested at 
 - `test/vm/` boots a real Debian 13 VM with QEMU/KVM and systemd, runs the installer with the
   internal Caddy profile, deploys an app with a secret, upgrades, verifies failed-upgrade rollback,
   and uninstalls.
+- `make formal` runs TLC over the deploy/rollback core, domain ownership, secret versioning,
+  previews/TTL cleanup, environment resolution, and container isolation models in `formal/`.
 
 These automated tests use fake DNS and a local CA, not public DNS or Let's Encrypt. Fresh-server
 public-CA behavior was verified separately as part of the v0.1.0 release checks.

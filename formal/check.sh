@@ -23,3 +23,8 @@ for cfg in MC.cfg MCRecreate.cfg MCMultiService.cfg MCMultiServiceRecreate.cfg M
   run_config "${cfg}" Hardvoxel.tla
 done
 run_config MCDomain.cfg Domain.tla
+run_config MCSecrets.cfg Secrets.tla
+run_config MCIsolation.cfg Isolation.tla
+run_config MCEnvironments.cfg Environments.tla
+run_config MCPreviews.cfg Previews.tla
+run_config MCPreviewsLive.cfg Previews.tla

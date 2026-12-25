@@ -29,6 +29,10 @@ the existing tests.
 | R10 | Alpha migration compatibility was removed: there are no legacy installs. |
 | R11 | Upgrades replace only the daemon; failed upgrades roll back. |
 | R12 | Docker and Podman remain supported through the runtime adapter. |
+| R13 | Deployments pin secret versions; rollback restores exact versions or fails closed without changing current secrets. |
+| R14 | Previews derive from succeeded snapshots, isolate source state/secrets, and expire cleanly. |
+| R15 | Environment overlays resolve to project-scoped targets without cross-project mutation. |
+| R16 | Deploy tokens cannot bypass container hardening defaults or request unsafe runtime options. |
 
 ## Formal necessity experiments
 
@@ -187,6 +191,11 @@ Previously documented counterexamples:
 - Hardened deploy-token containers: drop all capabilities with a documented
   minimal compatibility baseline, enforce no-new-privileges, default pids limit,
   optional read-only rootfs, and reject dangerous/unknown runtime fields.
+- Extended the TLA+ suite with `Secrets.tla`, `Previews.tla`, `Environments.tla`,
+  and `Isolation.tla` plus their configs: immutable secret snapshots and
+  fail-closed rollback, preview secret detachment/source isolation/TTL cleanup
+  liveness, environment project-scoped action properties, and container
+  hardening/rollback invariants.
 - Exposed `--retention-keep` and `--retention-days` on the daemon with flag
   validation tests and daemon `New`/`Close` lifecycle coverage.
 - Added CLI remote command tests (`up`, `status`, `deployments`, `logs`, `down`,
