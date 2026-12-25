@@ -182,7 +182,7 @@ curl -fsSL https://raw.githubusercontent.com/pxmr/hardvoxel/main/install.sh |
   sudo env HARDVOXEL_VERSION=0.2.0 bash -s -- --upgrade
 ~~~
 
-If the new daemon does not become healthy, the installer switches back to the previous release and restores the state backup. Use --upgrade-binaries to update Caddy too; that restarts Caddy and briefly interrupts ingress.
+If the new daemon does not become healthy, the installer switches back to the previous release and restores the state backup. Upgrades refresh the Caddy bootstrap config and apply access-log settings through Caddy's admin API without restarting it. Use --upgrade-binaries to update Caddy too; that restarts Caddy and briefly interrupts ingress.
 
 ## What it does not do
 

@@ -533,6 +533,9 @@ The installer is also the updater. There is no auto-update.
   the old daemon.
 - Caddy stays at its pinned version unless `--upgrade-binaries` is explicit. That path restarts
   Caddy and briefly interrupts ingress. Hardvoxel itself is versioned by release.
+- An upgrade refreshes the Caddy bootstrap config from the matching profile and applies access-log
+  settings to the running Caddy through its admin API, preserving existing app routes without
+  restarting Caddy.
 - The installer keeps the last five releases. It never removes the current one.
 - The state database schema is upgraded by the daemon on startup. The pre-upgrade backup is the
   rollback boundary.

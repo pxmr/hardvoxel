@@ -522,6 +522,74 @@ render_caddy() {
   fi
 }
 
+upgrade_caddy_config() {
+  local config="${CONFIG_DIR}/caddy.json"
+  if [[ ! -f "$config" ]]; then
+    warn "Caddy bootstrap config is missing; keeping the running configuration"
+    return 0
+  fi
+
+  local profile="production"
+  if grep -Eq '"trusted_roots_pem_files"|"ca"[[:space:]]*:[[:space:]]*"https?://pebble' "$config"; then
+    profile="pebble"
+  elif grep -Eq '"module"[[:space:]]*:[[:space:]]*"internal"' "$config"; then
+    profile="internal"
+  fi
+  local source
+  source="$(deploy_assets)/caddy/${profile}.json"
+  if [[ ! -f "$source" ]]; then
+    warn "Caddy profile ${profile} was not found; keeping existing Caddy configuration"
+    return 0
+  fi
+
+  local control_host=""
+  if [[ -f "${CONFIG_DIR}/control-host" ]]; then
+    control_host="$(tr -d '[:space:]' <"${CONFIG_DIR}/control-host")"
+  fi
+  if [[ -z "$control_host" && -n "${CONTROL_HOST:-}" ]]; then
+    control_host="$CONTROL_HOST"
+  fi
+  if [[ -z "$control_host" ]]; then
+    control_host="$("${RELEASE_DIR}/bin/hardvoxel" control-host --config "$config" 2>/dev/null || true)"
+  fi
+
+  log "Updating Caddy bootstrap config (${profile})"
+  local backup="${config}.bak.$(date +%s)"
+  cp -a "$config" "$backup"
+  install -m 0644 "$source" "$config"
+  if [[ -n "$control_host" ]]; then
+    sed -i "s/deploy\.example\.com/${control_host}/g" "$config"
+  else
+    warn "control-plane hostname is unknown; keeping the template control hostname"
+  fi
+
+  if command -v runuser >/dev/null 2>&1; then
+    if ! runuser -u "$ADMIN_GROUP" -- env \
+      XDG_DATA_HOME="$CADDY_STATE_DIR" \
+      XDG_CONFIG_HOME="$CADDY_STATE_DIR" \
+      /usr/local/bin/caddy validate --config "$config"; then
+      cp -a "$backup" "$config"
+      warn "new Caddy bootstrap config was rejected; restored the previous config"
+      return 1
+    fi
+  fi
+
+  if [[ -S /run/hardvoxel-caddy/admin.sock ]]; then
+    local logging='{"logs":{"access":{"level":"INFO","include":["http.log.access"],"writer":{"output":"file","filename":"/var/lib/hardvoxel-caddy/access.log","roll":true,"roll_size_mb":50,"roll_keep":5,"roll_keep_days":30}}}}'
+    if ! curl -fsS --max-time 10 --unix-socket /run/hardvoxel-caddy/admin.sock \
+      -X POST -H "content-type: application/json" --data-binary "$logging" \
+      http://localhost/config/logging >/dev/null; then
+      warn "could not apply Caddy access logging to the running config"
+    fi
+    if ! curl -fsS --max-time 10 --unix-socket /run/hardvoxel-caddy/admin.sock \
+      -X POST -H "content-type: application/json" \
+      --data-binary '{"default_logger_name":"access"}' \
+      http://localhost/config/apps/http/servers/srv0/logs >/dev/null; then
+      warn "could not enable the Caddy access log on srv0"
+    fi
+  fi
+}
+
 wait_for_daemon() {
   for _ in $(seq 1 60); do
     if curl -fsS http://127.0.0.1:8787/v1/health >/dev/null 2>&1; then
@@ -740,6 +808,7 @@ upgrade_hardvoxel() {
   install_units
   write_env
   write_control_host
+  upgrade_caddy_config
   switch_release "$RELEASE_DIR"
   install_wrappers
   trap - ERR

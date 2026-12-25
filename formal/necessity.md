@@ -199,6 +199,9 @@ Previously documented counterexamples:
 - Added the Engine API runtime adapter with Unix/HTTP endpoints, automatic
   Docker/Podman socket detection, CLI fallback, streamed multiplexed logs,
   engine stats metrics, volume transfer, and Docker/Podman e2e coverage.
+- Real-server upgrade testing found that older Caddy bootstrap configs lacked
+  access-log settings; upgrades now refresh the Caddy profile config and apply
+  event-log settings through the running admin API without restarting Caddy.
 - Exposed `--retention-keep` and `--retention-days` on the daemon with flag
   validation tests and daemon `New`/`Close` lifecycle coverage.
 - Added CLI remote command tests (`up`, `status`, `deployments`, `logs`, `down`,
