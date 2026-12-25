@@ -76,10 +76,12 @@ Previously documented counterexamples:
   the deployer-level repair; the e2e suite still runs with
   `--reconcile-interval 0`.
 - **Domain-conflict checks in both the API and `ComputeRoutes`:** the API check
-  provides the documented `409` and is now serialized with project/rollback
+  provides the documented `409` and is serialized with project/rollback
   creation via `Handler.domainMu`; the route-builder check remains a safety
-  backstop for inconsistent/concurrent state. Removing either changes error
-  behavior or weakens defense-in-depth.
+  backstop. `Domain.tla` confirms both are necessary: disabling route checks
+  lets consecutive pending/current claims violate unique Caddy hosts, while
+  disabling API checks violates the first-claim contract even though route
+  checks still protect Caddy.
 - **Container labels and state reconstruction hints:** useful after state loss
   or partial crashes; `TestDeployReapplyAfterStateLossRemovesOrphanContainer`
   verifies that reapplying a spec adopts/removes orphaned containers and
@@ -153,5 +155,8 @@ Previously documented counterexamples:
   failure, plus deploy route-failure and startup-recovery sequence tests.
 - Extended the TLA+ model to pruning with current-deployment protection, and
   added `TestPrunePreservesCurrentDeployment`.
+- Added `Domain.tla` with necessity toggles, proving that route duplicate
+  checks are needed for unique Caddy hosts and API checks are needed for the
+  first-claim conflict contract.
 - Added `--local` CLI execution tests and an e2e check that a pre-existing
   alpha-labeled container is removed by a daemon deploy.

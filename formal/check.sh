@@ -6,11 +6,20 @@ cd "$(dirname "$0")"
 
 workers="${TLC_WORKERS:-4}"
 
-for cfg in MC.cfg MCRecreate.cfg MCMultiService.cfg MCMultiServiceRecreate.cfg MCLiveness.cfg; do
+run_config() {
+  local cfg="$1"
+  local spec="$2"
+  local meta_dir
   printf '==> TLC with %s\n' "${cfg}"
   meta_dir="$(mktemp -d "${TMPDIR:-/tmp}/hardvoxel-tlc.XXXXXX")"
-  trap 'rm -rf "${meta_dir}"' EXIT
-  ./run-tlc.sh -workers "${workers}" -metadir "${meta_dir}" -config "${cfg}" Hardvoxel.tla
+  if ! ./run-tlc.sh -workers "${workers}" -metadir "${meta_dir}" -config "${cfg}" "${spec}"; then
+    rm -rf "${meta_dir}"
+    return 1
+  fi
   rm -rf "${meta_dir}"
-  trap - EXIT
+}
+
+for cfg in MC.cfg MCRecreate.cfg MCMultiService.cfg MCMultiServiceRecreate.cfg MCLiveness.cfg; do
+  run_config "${cfg}" Hardvoxel.tla
 done
+run_config MCDomain.cfg Domain.tla

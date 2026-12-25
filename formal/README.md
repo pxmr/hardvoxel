@@ -28,6 +28,10 @@ installation is needed.
 - `MCMultiService.cfg`: two projects, two services, rolling
 - `MCMultiServiceRecreate.cfg`: two projects, two services, recreate
 - `MCLiveness.cfg`: liveness properties under fairness, without symmetry reduction
+- `MCDomain.cfg`: structural domain ownership and Caddy route installation
+
+The TLA+ module for each configuration is `Hardvoxel.tla` except `MCDomain.cfg`,
+which uses `Domain.tla`.
 
 ## What the model covers
 
@@ -84,6 +88,26 @@ strong-fair):
 - `DeployFinishes`: every pending/running deployment eventually succeeds or fails
 - `CleanupFinishes`: post-commit cleanup eventually completes
 - `RecoveryConverges`: a restarted daemon eventually completes recovery
+
+## Domain ownership model (`Domain.tla`)
+
+`Domain.tla` models projects, host claims, rollback snapshots, route locking,
+and Caddy route installation. Checked invariants:
+
+- `UniqueCaddyHosts`: no host is installed with two project routes
+- `CaddyRoutesAreCurrent`: installed routes point only at non-stopped current deployments
+- `PendingWellFormed`: an active deployment always has a host target
+- `FirstClaimUnique`: two first-time projects cannot simultaneously hold the
+  same pending host
+
+The `APICheck` and `RouteCheck` constants support necessity experiments:
+
+- `RouteCheck="off"` (with API checks on) violates `UniqueCaddyHosts`: duplicate
+  host checks in `ComputeRoutes` are necessary even when API claims are
+  serialized, because a visible current spec can hide a pending host change.
+- `APICheck="off"` (with route checks on) violates `FirstClaimUnique` while
+  `UniqueCaddyHosts` still holds: the API check is necessary for the documented
+  conflict contract, while the route check is the last line of defense for Caddy.
 
 ## Findings
 
