@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 
 workers="${TLC_WORKERS:-4}"
 
-for cfg in MC.cfg MCRecreate.cfg; do
+for cfg in MC.cfg MCRecreate.cfg MCMultiService.cfg MCMultiServiceRecreate.cfg MCLiveness.cfg; do
   printf '==> TLC with %s\n' "${cfg}"
   meta_dir="$(mktemp -d "${TMPDIR:-/tmp}/hardvoxel-tlc.XXXXXX")"
   trap 'rm -rf "${meta_dir}"' EXIT

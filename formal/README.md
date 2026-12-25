@@ -21,47 +21,66 @@ verifies its SHA-256 checksum, and caches it at
 The cached jar is checksum-verified on every run. No IDE or TLA+ Toolbox
 installation is needed.
 
-`formal/check.sh` runs TLC against both small configurations:
+`formal/check.sh` runs TLC against these configurations:
 
-- `MC.cfg`: `Strategy = "rolling"`
-- `MCRecreate.cfg`: `Strategy = "recreate"` (the default when a service has volumes)
+- `MC.cfg`: two projects, one service, `Strategy = "rolling"`
+- `MCRecreate.cfg`: two projects, one service, `Strategy = "recreate"`
+- `MCMultiService.cfg`: two projects, two services, rolling
+- `MCMultiServiceRecreate.cfg`: two projects, two services, recreate
+- `MCLiveness.cfg`: liveness properties under fairness, without symmetry reduction
 
 ## What the model covers
 
-Each project has one service and one host. Deployment IDs are drawn from a
-finite set. The model separates every external side effect into its own step so
-crashes and partial failures can happen between any two steps. The checked
-configurations use two projects, three deployment IDs, and TLC symmetry
-reduction over deployment IDs; each check completes in a few seconds.
+Each project has the same finite set of services, each with its own route.
+Deployment IDs are drawn from a finite set. The model separates every external
+side effect into its own step so crashes and partial failures can happen
+between any two steps. Safety configs use TLC symmetry reduction over
+deployment IDs; each completes in a few seconds. The liveness config avoids
+symmetry because TLC symmetry reduction is unsound for liveness checking.
 
 | Model concept | Code it represents |
 | --- | --- |
 | `Apply`, `Rollback` | `state.ApplyProject`, `state.CreateDeployment`, API conflict/serialization checks |
 | `StartDeploy` | `UpdateDeployment(pending -> running)` |
-| `StopOldForRecreate`, `Prepare` | pull, create, start, health check; recreate stops old first |
+| `StopOldForRecreate`, `Prepare` | pull, create, start, health check per service; all services must prepare before routing |
 | `FailDeploy` | best-effort cleanup and restore in `Deploy`'s `fail` callback |
-| `SwitchRoute`, `ReconcileRoutes` | `ingress.SetRoutes`, `collectRoutes`, `ComputeRoutes` |
+| `SwitchRoute`, `ReconcileRoutes` | `ingress.SetRoutes`, `collectRoutes`, `ComputeRoutes`; routes switch all services together |
 | `Commit`, `CommitFail` | `SucceedDeployment` transaction and failure path |
 | `RetireOld` | stopping/removing old containers after the new deployment commits |
 | `Stop`, `Down` | stopping/removing containers, marking stopped, route reconcile |
 | `Crash`, `Restart`, `Recover` | `MarkInterruptedDeployments`, `Recover`, startup `Reconcile` |
 
 The model abstracts away image pulls/digests, secrets, health-check probe
-timing, multi-service atomic overrides, all named volumes, pruning/retention,
-and domain-conflict races. Those need separate models or tests.
+timing, optional per-service domains/ports, per-project differences in service
+sets, all named volumes, pruning/retention, and domain-conflict races. Those
+need separate models or tests.
 
 ## Invariants checked
 
 - `TypeOK`
+- `PreparedStages`: prepared-service sets match the deploy stage
+- `PreparedRunning`: every prepared service has a running container
 - `OnlyOneActivePerProject`: at most one pending/running deployment per project
 - `CurrentIsSucceeded`: the current deployment pointer names a succeeded deployment
 - `CurrentOwnedByProject`: the current deployment belongs to the project
-- `UnusedHasNoOwner`: unused deployment slots have no owner, stage, or container
-- `StoppedNotRouted`: a stopped project has no route
+- `UnusedHasNoOwner`: unused deployment slots have no owner, stage, container, or prepared service
+- `StoppedNotRouted`: a stopped project has no routes
 - `RecoveredProjectServes`: after recovery, a project that was serving has a running
-  container for its current deployment
+  container for every service of its current deployment
 - `SettledRouteMatches`: a non-stopped project with no active deployment or cleanup
-  is routed to its current running deployment
+  is routed to its current running deployment for every service
+- `AtomicServiceRoutes`: all routed services of a project point at the same deployment
+- `QuiescentRoutesMatch`: with no active deployment, every non-stopped serving
+  project's routes match its current running containers
+
+## Liveness properties checked
+
+Under `LiveSpec` fairness (progress/cleanup actions weak-fair, recovery
+strong-fair):
+
+- `DeployFinishes`: every pending/running deployment eventually succeeds or fails
+- `CleanupFinishes`: post-commit cleanup eventually completes
+- `RecoveryConverges`: a restarted daemon eventually completes recovery
 
 ## Findings
 

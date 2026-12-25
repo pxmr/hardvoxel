@@ -146,5 +146,8 @@ Previously documented counterexamples:
   pre-existing labeled containers and stale routes.
 - `TestReconcileRestoresDriftedRoutes` verifies route repair when Caddy has
   out-of-band stale routes.
+- Extended the TLA+ model to multi-service projects with atomic all-service
+  route switching and added fairness-checked liveness properties
+  (`DeployFinishes`, `CleanupFinishes`, `RecoveryConverges`).
 - Remaining test gaps: alpha-schema e2e migration and `--local` execution
   coverage.
