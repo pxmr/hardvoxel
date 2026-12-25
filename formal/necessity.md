@@ -72,15 +72,18 @@ Previously documented counterexamples:
   is the only writer to Caddy and failure reconciliation never fails. It is
   still useful for external Caddy drift, missed failure reconciliation, and
   operational repair. Keep it, but treat it as a recovery backstop rather than
-  a deployment-safety mechanism. The e2e suite runs with
-  `--reconcile-interval 0`, so drift recovery is currently untested.
+  a deployment-safety mechanism. `TestReconcileRestoresDriftedRoutes` covers
+  the deployer-level repair; the e2e suite still runs with
+  `--reconcile-interval 0`.
 - **Domain-conflict checks in both the API and `ComputeRoutes`:** the API check
-  provides the documented `409`; the route-builder check is a safety backstop
-  because API checks run outside the state transaction. Removing either
-  changes error behavior or weakens a concurrent-apply safety net.
+  provides the documented `409` and is now serialized with project/rollback
+  creation via `Handler.domainMu`; the route-builder check remains a safety
+  backstop for inconsistent/concurrent state. Removing either changes error
+  behavior or weakens defense-in-depth.
 - **Container labels and state reconstruction hints:** useful after state loss
-  or partial crashes; hard to call dead code without testing state-loss
-  recovery explicitly.
+  or partial crashes; `TestDeployReapplyAfterStateLossRemovesOrphanContainer`
+  verifies that reapplying a spec adopts/removes orphaned containers and
+  replaces stale Caddy routes.
 
 ### Product-contract features, not removable for safety reasons
 
@@ -127,12 +130,21 @@ Previously documented counterexamples:
 
 - Do not remove any mechanism listed as necessary under the current failure
   model.
-- Keep periodic route reconciliation as a backstop; add a drift test or fault
-  injection only if it is meant to be relied on.
+- Keep periodic route reconciliation as a backstop; add daemon-level drift/fault
+  injection only if the background ticker is meant to be relied on.
 - Make explicit product decisions on the alpha migration path and `--local`
   before deleting them.
-- Add a concurrent domain-conflict test and a state-loss reapply test; both
-  currently depend on design intent and duplicate checks rather than focused
-  evidence.
 - No clearly dead Go code was identified in this pass; coverage/mutation
   analysis should precede any code deletion beyond the product decisions above.
+
+## Follow-up evidence added
+
+- `TestConcurrentApplyDomainConflict` verifies that two concurrent applies for
+  the same domain produce one `202` and one `409`; `Handler.domainMu` serializes
+  the conflict check with project/rollback creation.
+- `TestDeployReapplyAfterStateLossRemovesOrphanContainer` verifies reapply with
+  pre-existing labeled containers and stale routes.
+- `TestReconcileRestoresDriftedRoutes` verifies route repair when Caddy has
+  out-of-band stale routes.
+- Remaining test gaps: alpha-schema e2e migration and `--local` execution
+  coverage.

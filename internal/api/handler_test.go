@@ -174,6 +174,74 @@ func TestApplyAndDomainConflict(t *testing.T) {
 	}
 }
 
+func TestConcurrentApplyDomainConflict(t *testing.T) {
+	server := newTestServer(t)
+	token := createToken(t, server, []string{"deploy", "read"})
+
+	type result struct {
+		status int
+		body   []byte
+		err    error
+	}
+	start := make(chan struct{})
+	results := make(chan result, 2)
+	for _, project := range []string{"race-a", "race-b"} {
+		project := project
+		payload, err := json.Marshal(map[string]any{
+			"version": 1, "project": project,
+			"services": map[string]any{"web": map[string]any{
+				"image": "nginx", "domain": "shared.example.com", "port": 80,
+			}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			<-start
+			req, err := http.NewRequest(http.MethodPost,
+				server.api.URL+"/v1/projects/"+project+"/apply", bytes.NewReader(payload))
+			if err != nil {
+				results <- result{err: err}
+				return
+			}
+			req.Header.Set("content-type", "application/json")
+			req.Header.Set("authorization", "Bearer "+token)
+			response, err := http.DefaultClient.Do(req)
+			if err != nil {
+				results <- result{err: err}
+				return
+			}
+			defer response.Body.Close()
+			body, err := io.ReadAll(response.Body)
+			results <- result{status: response.StatusCode, body: body, err: err}
+		}()
+	}
+	close(start)
+
+	statuses := map[int]int{}
+	var acceptedBody []byte
+	for i := 0; i < 2; i++ {
+		res := <-results
+		if res.err != nil {
+			t.Fatal(res.err)
+		}
+		statuses[res.status]++
+		if res.status == http.StatusAccepted {
+			acceptedBody = res.body
+		}
+	}
+	if statuses[http.StatusAccepted] != 1 || statuses[http.StatusConflict] != 1 {
+		t.Fatalf("statuses = %#v", statuses)
+	}
+	var accepted struct {
+		DeploymentID string `json:"deployment_id"`
+	}
+	if err := json.Unmarshal(acceptedBody, &accepted); err != nil {
+		t.Fatal(err)
+	}
+	waitDeployment(t, server, accepted.DeploymentID, token)
+}
+
 func waitDeployment(t *testing.T, server *testServer, id, token string) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)

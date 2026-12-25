@@ -214,6 +214,73 @@ func TestDeployCommitFailureKeepsOldContainer(t *testing.T) {
 	}
 }
 
+func TestDeployReapplyAfterStateLossRemovesOrphanContainer(t *testing.T) {
+	orphan := runtime.ContainerInfo{
+		ID: "orphan-id", Name: "/hv-my-app-web-orphan", Created: "2026-01-01T00:00:00Z",
+		State: &runtime.ContainerState{Running: boolPtr(true)},
+		Config: &runtime.ContainerConfig{Labels: map[string]string{
+			"hardvoxel.project":    "my-app",
+			"hardvoxel.service":    "web",
+			"hardvoxel.deployment": "missing-deployment",
+		}},
+	}
+	runtimeClient := &fakeRuntime{containers: map[string][]runtime.ContainerInfo{"my-app": {orphan}}}
+	routeIngress := &fakeIngress{routes: []ingress.Route{
+		{Host: "stale.example.com", Upstream: "127.0.0.1:19999"},
+	}}
+	deployer, store := newTestDeployer(t, runtimeClient, routeIngress,
+		func(context.Context, runtime.Interface, string, config.Service, string) error { return nil })
+	spec := specFor("my-app", "app.example.com")
+	deployment, err := store.ApplyProject("my-app", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := deployer.Deploy(context.Background(), "my-app", spec, deployment.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !containsEvent(runtimeClient.events, "stop:orphan-id") || !containsEvent(runtimeClient.events, "remove:orphan-id") {
+		t.Fatalf("orphan container was not retired: %#v", runtimeClient.events)
+	}
+	want := []ingress.Route{{Host: "app.example.com", Upstream: "127.0.0.1:18080"}}
+	if !reflect.DeepEqual(routeIngress.routes, want) {
+		t.Fatalf("routes = %#v, want %#v", routeIngress.routes, want)
+	}
+}
+
+func TestReconcileRestoresDriftedRoutes(t *testing.T) {
+	runtimeClient := &fakeRuntime{containers: map[string][]runtime.ContainerInfo{}}
+	routeIngress := &fakeIngress{routes: []ingress.Route{
+		{Host: "stale.example.com", Upstream: "127.0.0.1:19999"},
+	}}
+	deployer, store := newTestDeployer(t, runtimeClient, routeIngress,
+		func(context.Context, runtime.Interface, string, config.Service, string) error { return nil })
+	deployment, err := store.ApplyProject("my-app", specFor("my-app", "app.example.com"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SucceedDeployment(deployment.ID); err != nil {
+		t.Fatal(err)
+	}
+	runtimeClient.containers["my-app"] = []runtime.ContainerInfo{{
+		ID: "container-id", Name: "/hv-my-app-web-" + deployment.ID, Created: "2026-01-01T00:00:00Z",
+		State: &runtime.ContainerState{Running: boolPtr(true)},
+		Config: &runtime.ContainerConfig{Labels: map[string]string{
+			"hardvoxel.service":    "web",
+			"hardvoxel.deployment": deployment.ID,
+		}},
+		NetworkSettings: &runtime.NetworkSettings{
+			Ports: map[string][]runtime.PortBinding{"80/tcp": {{HostPort: "18080"}}},
+		},
+	}}
+	if err := deployer.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	want := []ingress.Route{{Host: "app.example.com", Upstream: "127.0.0.1:18080"}}
+	if !reflect.DeepEqual(routeIngress.routes, want) {
+		t.Fatalf("routes = %#v, want %#v", routeIngress.routes, want)
+	}
+}
+
 func TestDeployUsesPinnedImage(t *testing.T) {
 	runtimeClient := &fakeRuntime{containers: map[string][]runtime.ContainerInfo{}}
 	deployer, store := newTestDeployer(t, runtimeClient, nil, func(context.Context, runtime.Interface, string, config.Service, string) error { return nil })

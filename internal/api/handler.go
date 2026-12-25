@@ -41,6 +41,7 @@ type Handler struct {
 	ControlHost string
 	Logger      *slog.Logger
 	limiter     *limiter
+	domainMu    sync.Mutex
 }
 
 type httpError struct {
@@ -205,34 +206,21 @@ func (h *Handler) handleAPI(w http.ResponseWriter, r *http.Request, parts []stri
 		if spec.Project != project {
 			return fail(http.StatusBadRequest, fmt.Sprintf("spec project %q does not match path project %q", spec.Project, project))
 		}
-		if conflict := h.domainConflict(project, spec); conflict != nil {
-			return fail(http.StatusConflict, fmt.Sprintf("domain %q is already used by project %q", conflict.Domain, conflict.Project))
-		}
 		if h.Deployer == nil {
 			return fail(http.StatusInternalServerError, "deployer is not configured")
 		}
-		if r.URL.Query().Get("force") != "1" {
-			current, err := h.State.UnchangedDeployment(project, state.SpecHash(spec))
-			if err != nil {
-				return err
-			}
-			if current != nil {
-				writeJSON(w, http.StatusOK, map[string]any{
-					"deployment_id": current.ID,
-					"project":       project,
-					"status":        current.Status,
-					"unchanged":     true,
-				}, nil)
-				return nil
-			}
-		}
-
-		deployment, err := h.State.ApplyProject(project, spec)
-		if errors.Is(err, state.ErrDeploymentInProgress) {
-			return fail(http.StatusConflict, "a deployment is already in progress for this project")
-		}
+		deployment, unchanged, err := h.applySpec(project, spec, r.URL.Query().Get("force") == "1")
 		if err != nil {
 			return err
+		}
+		if unchanged {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"deployment_id": deployment.ID,
+				"project":       project,
+				"status":        deployment.Status,
+				"unchanged":     true,
+			}, nil)
+			return nil
 		}
 		h.audit(stringPtr(token.Name), "deployment.apply", stringPtr(project), &deployment.ID)
 		h.deployAsync(project, spec, deployment.ID, nil)
@@ -343,16 +331,10 @@ func (h *Handler) handleAPI(w http.ResponseWriter, r *http.Request, parts []stri
 			if target.Status != "succeeded" {
 				return fail(http.StatusBadRequest, "only succeeded deployments can be rolled back")
 			}
-			if conflict := h.domainConflict(project, target.Spec); conflict != nil {
-				return fail(http.StatusConflict, fmt.Sprintf("domain %q is already used by project %q", conflict.Domain, conflict.Project))
-			}
 			if h.Deployer == nil {
 				return fail(http.StatusInternalServerError, "deployer is not configured")
 			}
-			deployment, err := h.State.CreateDeployment(project, target.Spec)
-			if errors.Is(err, state.ErrDeploymentInProgress) {
-				return fail(http.StatusConflict, "a deployment is already in progress for this project")
-			}
+			deployment, err := h.createRollback(project, target.Spec)
 			if err != nil {
 				return err
 			}
@@ -816,6 +798,49 @@ func validTokenID(id string) bool {
 }
 
 var volumeNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+
+// applySpec serializes domain claims with project creation so two concurrent
+// applies/rollbacks cannot both pass the pre-write conflict check.
+func (h *Handler) applySpec(project string, spec config.Config, force bool) (*state.Deployment, bool, error) {
+	h.domainMu.Lock()
+	defer h.domainMu.Unlock()
+	if conflict := h.domainConflict(project, spec); conflict != nil {
+		return nil, false, fail(http.StatusConflict, fmt.Sprintf("domain %q is already used by project %q", conflict.Domain, conflict.Project))
+	}
+	if !force {
+		current, err := h.State.UnchangedDeployment(project, state.SpecHash(spec))
+		if err != nil {
+			return nil, false, err
+		}
+		if current != nil {
+			return current, true, nil
+		}
+	}
+	deployment, err := h.State.ApplyProject(project, spec)
+	if errors.Is(err, state.ErrDeploymentInProgress) {
+		return nil, false, fail(http.StatusConflict, "a deployment is already in progress for this project")
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return deployment, false, nil
+}
+
+func (h *Handler) createRollback(project string, spec config.Config) (*state.Deployment, error) {
+	h.domainMu.Lock()
+	defer h.domainMu.Unlock()
+	if conflict := h.domainConflict(project, spec); conflict != nil {
+		return nil, fail(http.StatusConflict, fmt.Sprintf("domain %q is already used by project %q", conflict.Domain, conflict.Project))
+	}
+	deployment, err := h.State.CreateDeployment(project, spec)
+	if errors.Is(err, state.ErrDeploymentInProgress) {
+		return nil, fail(http.StatusConflict, "a deployment is already in progress for this project")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return deployment, nil
+}
 
 func (h *Handler) domainConflict(project string, spec config.Config) *decision.DomainConflict {
 	projects, err := h.State.ListProjects()
