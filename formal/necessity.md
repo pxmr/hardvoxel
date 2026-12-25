@@ -171,6 +171,8 @@ Previously documented counterexamples:
   redeploy, audit logging, API and CLI tests.
 - Added named-volume tar backup/restore through the admin surface, with
   path-traversal protection, symlink handling, streaming CLI support, and tests.
+- Added preview deployments derived from succeeded snapshots, with secret
+  copying, temporary hostnames, TTL cleanup, API/CLI commands, and tests.
 - Exposed `--retention-keep` and `--retention-days` on the daemon with flag
   validation tests and daemon `New`/`Close` lifecycle coverage.
 - Added CLI remote command tests (`up`, `status`, `deployments`, `logs`, `down`,

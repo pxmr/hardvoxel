@@ -85,6 +85,7 @@ local state.
 - deployments: list deployment snapshots.
 - \`logs <service>\`: follow one service's logs.
 - \`rollback <id>\`: deploy an older snapshot as the new current version.
+- \`preview <id> [--ttl]\`, \`preview list\`, \`preview rm <name>\`: temporary preview deployments.
 - stop: stop the project's containers and keep its state.
 - down: stop and remove the project's containers and network.
 - secret set|rotate|list|rm: manage project secrets on the server, locally or with --ssh.

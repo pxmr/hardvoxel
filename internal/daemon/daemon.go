@@ -16,6 +16,7 @@ import (
 	"github.com/pxmr/hardvoxel/internal/api"
 	"github.com/pxmr/hardvoxel/internal/deployer"
 	"github.com/pxmr/hardvoxel/internal/ingress"
+	"github.com/pxmr/hardvoxel/internal/preview"
 	"github.com/pxmr/hardvoxel/internal/runtime"
 	"github.com/pxmr/hardvoxel/internal/secrets"
 	"github.com/pxmr/hardvoxel/internal/state"
@@ -47,6 +48,7 @@ type Daemon struct {
 	Runtime       runtime.Interface
 	Ingress       *ingress.Client
 	Deployer      *deployer.Deployer
+	Previews      *preview.Manager
 	apiServer     *http.Server
 	adminServer   *http.Server
 	apiListener   net.Listener
@@ -134,6 +136,7 @@ func New(options Options) (*Daemon, error) {
 	}
 
 	secretStore := secrets.NewStore(options.SecretRoot)
+	previewManager := preview.NewManager(store, deployerClient, secretStore)
 	apiHandler := api.New(store, options.Version, false, deployerClient, runtimeClient, secretStore, options.ControlHost, options.Logger)
 	adminHandler := api.New(store, options.Version, true, deployerClient, runtimeClient, secretStore, options.ControlHost, options.Logger)
 
@@ -142,6 +145,7 @@ func New(options Options) (*Daemon, error) {
 		Runtime:     runtimeClient,
 		Ingress:     ingressClient,
 		Deployer:    deployerClient,
+		Previews:    previewManager,
 		apiServer:   &http.Server{Handler: apiHandler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 5 * time.Second},
 		adminServer: &http.Server{Handler: adminHandler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 5 * time.Second},
 		adminSocket: options.AdminSocket,
@@ -174,6 +178,11 @@ func (d *Daemon) Start(ctx context.Context) error {
 	}
 	if err := d.Deployer.Reconcile(ctx); err != nil {
 		d.logger.Warn("route reconcile failed", "error", err)
+	}
+	if d.Previews != nil {
+		if err := d.Previews.CleanupExpired(ctx); err != nil {
+			d.logger.Warn("preview cleanup failed", "error", err)
+		}
 	}
 
 	if err := os.MkdirAll(filepath.Dir(d.adminSocket), 0o750); err != nil {
@@ -225,9 +234,12 @@ func (d *Daemon) reconcileLoop() {
 		case <-ticker.C:
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			err := d.Deployer.Reconcile(ctx)
+			if err == nil && d.Previews != nil {
+				err = d.Previews.CleanupExpired(ctx)
+			}
 			cancel()
 			if err != nil {
-				d.logger.Warn("periodic route reconcile failed", "error", err)
+				d.logger.Warn("periodic reconcile failed", "error", err)
 			}
 		}
 	}

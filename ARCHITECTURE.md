@@ -160,6 +160,9 @@ steps. Clients do not create containers, networks, or routes directly.
 | `GET` | `/v1/projects/{project}/deployments` | `read` | Deployment history. |
 | `GET` | `/v1/deployments/{id}` | `read` | Deployment progress and result. |
 | `POST` | `/v1/projects/{project}/rollback` | `deploy` | Create a new current deployment from an older snapshot. |
+| `POST` | `/v1/projects/{project}/previews` | `deploy` | Create a temporary preview project from a succeeded deployment snapshot. |
+| `GET` | `/v1/projects/{project}/previews` | `read` | List previews for a project. |
+| `DELETE` | `/v1/projects/{project}/previews/{name}` | `deploy` | Remove a preview and its containers, state, and secret copies. |
 | `POST` | `/v1/projects/{project}/stop` | `deploy` | Stop containers, keep state. |
 | `DELETE` | `/v1/projects/{project}` | `deploy` | Destroy containers and networks; volumes require local admin. |
 | `GET` | `/v1/projects/{project}/logs` | `read` | Container and proxy logs. |
@@ -366,6 +369,12 @@ project may be pending or running; a second apply returns 409 until it finishes.
 
 `rollback` deploys an older snapshot as a new current deployment, using the same health-gated
 sequence.
+
+Previews create a temporary project from a succeeded deployment snapshot. Each routed service gets
+a `preview-<token>.<domain>` hostname, production state is untouched, and preview secrets are
+copied. Previews expire after a TTL (default 24 hours) and are cleaned up by daemon reconciliation
+or the next local command; `hardvoxel preview rm` removes them explicitly. Preview services share
+named volumes with the source project, so avoid destructive preview writes unless intended.
 
 ## Deployments and rollback
 

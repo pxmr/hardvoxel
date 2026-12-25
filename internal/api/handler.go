@@ -22,6 +22,7 @@ import (
 	"github.com/pxmr/hardvoxel/internal/config"
 	"github.com/pxmr/hardvoxel/internal/decision"
 	"github.com/pxmr/hardvoxel/internal/deployer"
+	"github.com/pxmr/hardvoxel/internal/preview"
 	"github.com/pxmr/hardvoxel/internal/runtime"
 	"github.com/pxmr/hardvoxel/internal/secrets"
 	"github.com/pxmr/hardvoxel/internal/state"
@@ -39,6 +40,7 @@ type Handler struct {
 	Deployer      *deployer.Deployer
 	Runtime       runtime.Interface
 	Secrets       *secrets.Store
+	Previews      *preview.Manager
 	ControlHost   string
 	Logger        *slog.Logger
 	limiter       *limiter
@@ -70,6 +72,7 @@ func New(stateStore *state.Store, version string, admin bool, deployer *deployer
 		Deployer:      deployer,
 		Runtime:       runtimeClient,
 		Secrets:       secretStore,
+		Previews:      preview.NewManager(stateStore, deployer, secretStore),
 		ControlHost:   controlHost,
 		Logger:        logger,
 		limiter:       newLimiter(10, time.Minute),
@@ -110,6 +113,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var secretErr *secrets.Error
 	if errors.As(err, &secretErr) {
 		writeJSON(w, secretErr.Status, map[string]string{"error": secretErr.Message}, nil)
+		return
+	}
+	var previewErr *preview.Error
+	if errors.As(err, &previewErr) {
+		writeJSON(w, previewErr.Status, map[string]string{"error": previewErr.Message}, nil)
 		return
 	}
 	h.Logger.Error("daemon request failed", "error", err)
@@ -407,6 +415,92 @@ func (h *Handler) handleAPI(w http.ResponseWriter, r *http.Request, parts []stri
 		}
 		h.audit(stringPtr(token.Name), "project.down", stringPtr(project), nil)
 		writeJSON(w, http.StatusOK, map[string]any{"project": project, "removed": true}, nil)
+		return nil
+	}
+
+	if r.Method == http.MethodPost && len(parts) == 4 && parts[0] == "v1" && parts[1] == "projects" && parts[3] == "previews" {
+		token, err := authToken("deploy")
+		if err != nil {
+			return err
+		}
+		project := parts[2]
+		data, err := readBody(r)
+		if err != nil {
+			return err
+		}
+		var body struct {
+			DeploymentID string `json:"deployment_id"`
+			TTLSeconds   *int   `json:"ttl_seconds"`
+		}
+		if err := decodeJSON(data, &body); err != nil {
+			return err
+		}
+		if body.DeploymentID == "" {
+			return fail(http.StatusBadRequest, "deployment_id is required")
+		}
+		ttl := 24 * time.Hour
+		if body.TTLSeconds != nil {
+			if *body.TTLSeconds <= 0 {
+				return fail(http.StatusBadRequest, "ttl_seconds must be positive")
+			}
+			ttl = time.Duration(*body.TTLSeconds) * time.Second
+		}
+		if h.Previews == nil {
+			return fail(http.StatusInternalServerError, "previews are not configured")
+		}
+		result, err := h.Previews.Create(project, body.DeploymentID, ttl)
+		if err != nil {
+			return err
+		}
+		h.deployAsync(result.Preview.Name, result.Spec, result.Deployment.ID, result.Images)
+		h.audit(stringPtr(token.Name), "preview.create", stringPtr(project), stringPtr(result.Preview.Name))
+		writeJSON(w, http.StatusAccepted, map[string]any{
+			"preview":              result.Preview.Name,
+			"project":              project,
+			"deployment_id":        result.Deployment.ID,
+			"source_deployment_id": body.DeploymentID,
+			"hosts":                result.Preview.Hosts,
+			"expires_at":           result.Preview.ExpiresAt,
+		}, nil)
+		return nil
+	}
+
+	if r.Method == http.MethodGet && len(parts) == 4 && parts[0] == "v1" && parts[1] == "projects" && parts[3] == "previews" {
+		if _, err := authToken("read"); err != nil {
+			return err
+		}
+		previews, err := h.State.ListPreviews(parts[2])
+		if err != nil {
+			return err
+		}
+		if previews == nil {
+			previews = []state.Preview{}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"previews": previews}, nil)
+		return nil
+	}
+
+	if r.Method == http.MethodDelete && len(parts) == 5 && parts[0] == "v1" && parts[1] == "projects" && parts[3] == "previews" {
+		token, err := authToken("deploy")
+		if err != nil {
+			return err
+		}
+		project, name := parts[2], parts[4]
+		record, err := h.State.GetPreview(name)
+		if err != nil {
+			return err
+		}
+		if record == nil || record.Project != project {
+			return fail(http.StatusNotFound, "preview not found")
+		}
+		if h.Previews == nil {
+			return fail(http.StatusInternalServerError, "previews are not configured")
+		}
+		if err := h.Previews.Delete(r.Context(), name); err != nil {
+			return err
+		}
+		h.audit(stringPtr(token.Name), "preview.remove", stringPtr(project), stringPtr(name))
+		writeJSON(w, http.StatusOK, map[string]any{"project": project, "preview": name, "removed": true}, nil)
 		return nil
 	}
 

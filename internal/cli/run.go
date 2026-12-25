@@ -67,6 +67,8 @@ func RunWith(ctx context.Context, args []string, out, errOut io.Writer, deps Dep
 		return stop(ctx, rest, flags, out, deps)
 	case "rollback":
 		return rollback(ctx, rest, flags, out, deps)
+	case "preview":
+		return previewCommand(ctx, rest, flags, out, deps)
 	case "server":
 		return serverCommand(rest, flags, out)
 	case "admin":
@@ -95,6 +97,9 @@ Usage:
   hardvoxel down [project] [--server <name>] [--json]
   hardvoxel stop [project] [--server <name>] [--json]
   hardvoxel rollback <deployment-id> [--project <name>] [--server <name>] [--json]
+  hardvoxel preview <deployment-id> [--ttl <duration>] [--project <name>] [--json]
+  hardvoxel preview list [project] [--project <name>] [--json]
+  hardvoxel preview rm <preview> [--project <name>] [--json]
   hardvoxel server list|use|remove
   hardvoxel admin token create --name <name> [--scopes deploy,read] [--no-expiry]
   hardvoxel admin token rotate <id> [--no-expiry]
@@ -124,6 +129,7 @@ Options:
   --token-stdin             Read the login token from stdin
   --to <file>               Backup destination file
   --from <file>             Restore source file
+  --ttl <duration>          Preview lifetime (default: 24h)
   -h, --help                Show this message
   --version                 Show the version
 

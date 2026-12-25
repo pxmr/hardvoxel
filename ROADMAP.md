@@ -26,7 +26,6 @@ a local daemon and an embedded Caddy ingress. The first tagged release is `v0.1.
 - [ ] Encrypted backup archive for secrets.
 - [ ] Environment management.
 - [ ] Access logs and metrics in the CLI.
-- [ ] Preview deployments.
 - [ ] Versioned docs.
 
 ## v2: capacity pool

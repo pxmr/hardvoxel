@@ -639,6 +639,74 @@ func TestAdminTokensDoNotLeakPlaintextAndRevocation(t *testing.T) {
 	}
 }
 
+func TestPreviews(t *testing.T) {
+	server := newTestServer(t)
+	token := createToken(t, server, []string{"deploy", "read"})
+	if status, _ := request(t, http.MethodPut, server.admin.URL+"/v1/admin/secrets/my-app/db_password",
+		map[string]string{"value": "s3cret"}, ""); status != http.StatusOK {
+		t.Fatalf("set secret status = %d", status)
+	}
+	spec := map[string]any{
+		"version": 1, "project": "my-app",
+		"services": map[string]any{"web": map[string]any{
+			"image": "nginx", "domain": "app.example.com", "port": 80, "secrets": []string{"db_password"},
+		}},
+	}
+	status, data := request(t, http.MethodPost, server.api.URL+"/v1/projects/my-app/apply", spec, token)
+	if status != http.StatusAccepted {
+		t.Fatalf("apply status = %d: %s", status, data)
+	}
+	var applied struct {
+		DeploymentID string `json:"deployment_id"`
+	}
+	_ = json.Unmarshal(data, &applied)
+	waitDeployment(t, server, applied.DeploymentID, token)
+
+	status, data = request(t, http.MethodPost, server.api.URL+"/v1/projects/my-app/previews",
+		map[string]any{"deployment_id": applied.DeploymentID, "ttl_seconds": 60}, token)
+	if status != http.StatusAccepted {
+		t.Fatalf("preview status = %d: %s", status, data)
+	}
+	var created struct {
+		Preview      string   `json:"preview"`
+		DeploymentID string   `json:"deployment_id"`
+		Hosts        []string `json:"hosts"`
+		ExpiresAt    *string  `json:"expires_at"`
+	}
+	if err := json.Unmarshal(data, &created); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(created.Preview, "-preview-") || created.DeploymentID == "" || created.ExpiresAt == nil {
+		t.Fatalf("created = %#v", created)
+	}
+	if len(created.Hosts) != 1 || !strings.HasPrefix(created.Hosts[0], "preview-") ||
+		!strings.HasSuffix(created.Hosts[0], ".app.example.com") {
+		t.Fatalf("hosts = %#v", created.Hosts)
+	}
+	waitDeployment(t, server, created.DeploymentID, token)
+
+	status, data = request(t, http.MethodGet, server.api.URL+"/v1/projects/my-app/previews", nil, token)
+	if status != http.StatusOK || !strings.Contains(string(data), created.Preview) {
+		t.Fatalf("preview list status = %d: %s", status, data)
+	}
+	status, data = request(t, http.MethodDelete, server.api.URL+"/v1/projects/my-app/previews/"+created.Preview, nil, token)
+	if status != http.StatusOK {
+		t.Fatalf("preview remove status = %d: %s", status, data)
+	}
+	status, data = request(t, http.MethodGet, server.api.URL+"/v1/projects/my-app/previews", nil, token)
+	if status != http.StatusOK || strings.Contains(string(data), created.Preview) {
+		t.Fatalf("preview list after remove = %d: %s", status, data)
+	}
+	status, data = request(t, http.MethodGet, server.admin.URL+"/v1/admin/secrets/"+created.Preview, nil, "")
+	if status != http.StatusOK || !strings.Contains(string(data), `"secrets":[]`) {
+		t.Fatalf("preview secrets = %d: %s", status, data)
+	}
+	if status, _ := request(t, http.MethodPost, server.api.URL+"/v1/projects/my-app/previews",
+		map[string]any{"deployment_id": "missing"}, token); status != http.StatusNotFound {
+		t.Fatalf("missing deployment status = %d", status)
+	}
+}
+
 func TestAdminSecretRotate(t *testing.T) {
 	server := newTestServer(t)
 	token := createToken(t, server, []string{"deploy", "read"})

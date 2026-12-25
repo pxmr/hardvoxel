@@ -20,7 +20,7 @@ import (
 	"github.com/pxmr/hardvoxel/internal/decision"
 )
 
-const schemaVersion = 3
+const schemaVersion = 4
 
 const timestampFormat = "2006-01-02T15:04:05.000000000Z07:00"
 
@@ -76,6 +76,18 @@ CREATE TABLE IF NOT EXISTS audit (
 
 CREATE INDEX IF NOT EXISTS audit_created
   ON audit(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS previews (
+  name TEXT PRIMARY KEY,
+  project TEXT NOT NULL,
+  deployment_id TEXT NOT NULL,
+  hosts_json TEXT NOT NULL,
+  expires_at TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS previews_project
+  ON previews(project);
 `
 
 // Project is the current successful spec for a project.

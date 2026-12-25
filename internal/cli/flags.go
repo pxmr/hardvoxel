@@ -29,6 +29,7 @@ type Flags struct {
 	StatePath     string
 	To            string
 	From          string
+	TTL           string
 	Help          bool
 	Version       bool
 }
@@ -42,6 +43,7 @@ func ParseArgs(args []string) (Flags, []string, error) {
 		Scopes:        "deploy,read",
 		ExpiresInDays: &expiry,
 		Limit:         100,
+		TTL:           "24h",
 		AdminSocket:   defaultAdminSocket,
 	}
 	var positional []string
@@ -181,6 +183,14 @@ func ParseArgs(args []string) (Flags, []string, error) {
 			flags.From = value
 		case strings.HasPrefix(arg, "--from="):
 			flags.From = strings.TrimPrefix(arg, "--from=")
+		case arg == "--ttl":
+			value, err := needValue(args, &index, arg)
+			if err != nil {
+				return flags, nil, err
+			}
+			flags.TTL = value
+		case strings.HasPrefix(arg, "--ttl="):
+			flags.TTL = strings.TrimPrefix(arg, "--ttl=")
 		case strings.HasPrefix(arg, "-"):
 			return flags, nil, fmt.Errorf("unknown option %q. Run \"hardvoxel help\"", arg)
 		default:
