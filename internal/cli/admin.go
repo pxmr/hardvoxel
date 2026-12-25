@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -66,19 +67,35 @@ func adminCommand(ctx context.Context, args []string, flags Flags, out io.Writer
 		}
 		appendJSONFlag(&remote, flags.JSON)
 	case "volume":
-		if action != "rm" {
-			return fmt.Errorf("usage: hardvoxel admin volume rm <name> --project <name> --yes")
+		if action != "rm" && action != "backup" && action != "restore" {
+			return fmt.Errorf("usage: hardvoxel admin volume rm|backup|restore <name> --project <name>")
 		}
 		if len(rest) == 0 {
-			return fmt.Errorf("usage: hardvoxel admin volume rm <name> --project <name> --yes")
+			return fmt.Errorf("usage: hardvoxel admin volume %s <name> --project <name>", action)
 		}
 		if flags.Project == "" {
 			return fmt.Errorf("--project is required")
 		}
-		if !flags.Yes {
-			return fmt.Errorf("--yes is required to delete a volume")
+		switch action {
+		case "rm":
+			if !flags.Yes {
+				return fmt.Errorf("--yes is required to delete a volume")
+			}
+			remote = append(remote, rest[0], "--project", flags.Project, "--yes")
+		case "backup":
+			if flags.To == "" {
+				return fmt.Errorf("--to is required for volume backup")
+			}
+			remote = append(remote, rest[0], "--project", flags.Project, "--to", flags.To)
+		case "restore":
+			if flags.From == "" {
+				return fmt.Errorf("--from is required for volume restore")
+			}
+			if !flags.Yes {
+				return fmt.Errorf("--yes is required to restore a volume")
+			}
+			remote = append(remote, rest[0], "--project", flags.Project, "--from", flags.From, "--yes")
 		}
-		remote = append(remote, rest[0], "--project", flags.Project, "--yes")
 		appendJSONFlag(&remote, flags.JSON)
 	default:
 		return fmt.Errorf("usage: hardvoxel admin token|audit|volume")
@@ -136,16 +153,72 @@ func adminCommand(ctx context.Context, args []string, flags Flags, out io.Writer
 	case "token":
 		return adminToken(ctx, client, action, rest, flags, out)
 	case "volume":
-		data, err := client.Do(ctx, http.MethodDelete,
-			"/v1/admin/projects/"+url.PathEscape(flags.Project)+"/volumes/"+url.PathEscape(rest[0]), nil)
-		if err != nil {
-			return err
+		base := "/v1/admin/projects/" + url.PathEscape(flags.Project) + "/volumes/" + url.PathEscape(rest[0])
+		switch action {
+		case "rm":
+			data, err := client.Do(ctx, http.MethodDelete, base, nil)
+			if err != nil {
+				return err
+			}
+			if flags.JSON {
+				return printRawJSON(out, data)
+			}
+			fmt.Fprintf(out, "Deleted volume %s from %s\n", rest[0], flags.Project)
+			return nil
+		case "backup":
+			body, err := client.Stream(ctx, base+"/backup")
+			if err != nil {
+				return err
+			}
+			defer body.Close()
+			directory := filepath.Dir(flags.To)
+			temporary, err := os.CreateTemp(directory, ".hardvoxel-volume-*.tar")
+			if err != nil {
+				return err
+			}
+			temporaryPath := temporary.Name()
+			removeTemporary := true
+			defer func() {
+				if removeTemporary {
+					_ = os.Remove(temporaryPath)
+				}
+			}()
+			if err := temporary.Chmod(0o600); err != nil {
+				_ = temporary.Close()
+				return err
+			}
+			if _, err := io.Copy(temporary, body); err != nil {
+				_ = temporary.Close()
+				return err
+			}
+			if err := temporary.Close(); err != nil {
+				return err
+			}
+			if err := os.Rename(temporaryPath, flags.To); err != nil {
+				return err
+			}
+			removeTemporary = false
+			if flags.JSON {
+				return printJSON(out, map[string]string{"project": flags.Project, "name": rest[0], "file": flags.To})
+			}
+			fmt.Fprintf(out, "Backed up volume %s from %s to %s\n", rest[0], flags.Project, flags.To)
+			return nil
+		case "restore":
+			file, err := os.Open(flags.From)
+			if err != nil {
+				return err
+			}
+			defer file.Close()
+			data, err := client.Upload(ctx, http.MethodPost, base+"/restore?yes=1", "application/x-tar", file)
+			if err != nil {
+				return err
+			}
+			if flags.JSON {
+				return printRawJSON(out, data)
+			}
+			fmt.Fprintf(out, "Restored volume %s for %s from %s\n", rest[0], flags.Project, flags.From)
+			return nil
 		}
-		if flags.JSON {
-			return printRawJSON(out, data)
-		}
-		fmt.Fprintf(out, "Deleted volume %s from %s\n", rest[0], flags.Project)
-		return nil
 	}
 	return nil
 }

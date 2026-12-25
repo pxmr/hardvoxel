@@ -114,6 +114,48 @@ func apiError(status int, data []byte) error {
 	return &APIError{Status: status, Message: message}
 }
 
+// Stream opens a streaming admin response from the local socket.
+func (c *AdminClient) Stream(ctx context.Context, path string) (io.ReadCloser, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://localhost"+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	client := &http.Client{Transport: c.HTTP.Transport}
+	response, err := client.Do(request)
+	if err != nil {
+		return nil, fmt.Errorf("admin socket %s: %w", c.Socket, err)
+	}
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		data, _ := io.ReadAll(io.LimitReader(response.Body, 64*1024))
+		response.Body.Close()
+		return nil, apiError(response.StatusCode, data)
+	}
+	return response.Body, nil
+}
+
+// Upload sends a raw admin request body such as a volume restore archive.
+func (c *AdminClient) Upload(ctx context.Context, method, path, contentType string, body io.Reader) ([]byte, error) {
+	request, err := http.NewRequestWithContext(ctx, method, "http://localhost"+path, body)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("content-type", contentType)
+	client := &http.Client{Transport: c.HTTP.Transport}
+	response, err := client.Do(request)
+	if err != nil {
+		return nil, fmt.Errorf("admin socket %s: %w", c.Socket, err)
+	}
+	defer response.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(response.Body, 16*1024*1024))
+	if err != nil {
+		return nil, err
+	}
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return nil, apiError(response.StatusCode, data)
+	}
+	return data, nil
+}
+
 // AdminClient talks to the local admin Unix socket.
 type AdminClient struct {
 	Socket string

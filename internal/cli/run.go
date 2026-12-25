@@ -102,6 +102,8 @@ Usage:
   hardvoxel admin token revoke <id>
   hardvoxel admin audit [--limit 100]
   hardvoxel admin volume rm <name> --project <name> --yes
+  hardvoxel admin volume backup <name> --project <name> --to <file>
+  hardvoxel admin volume restore <name> --project <name> --from <file> --yes
   hardvoxel secret set <name> [--project <name>] [--ssh <target>]
   hardvoxel secret rotate <name> [--restart] [--project <name>] [--ssh <target>]
   hardvoxel secret list [--project <name>] [--ssh <target>]
@@ -120,6 +122,8 @@ Options:
   --ssh <target>            SSH target for admin and secret commands
   --admin-socket <path>     Local admin socket (default: ` + defaultAdminSocket + `)
   --token-stdin             Read the login token from stdin
+  --to <file>               Backup destination file
+  --from <file>             Restore source file
   -h, --help                Show this message
   --version                 Show the version
 

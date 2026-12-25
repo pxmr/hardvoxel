@@ -169,6 +169,8 @@ Previously documented counterexamples:
   JSON output, plus CLI tests.
 - Added `secret rotate --restart` with atomic secret replacement, current-snapshot
   redeploy, audit logging, API and CLI tests.
+- Added named-volume tar backup/restore through the admin surface, with
+  path-traversal protection, symlink handling, streaming CLI support, and tests.
 - Exposed `--retention-keep` and `--retention-days` on the daemon with flag
   validation tests and daemon `New`/`Close` lifecycle coverage.
 - Added CLI remote command tests (`up`, `status`, `deployments`, `logs`, `down`,

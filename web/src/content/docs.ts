@@ -88,7 +88,7 @@ local state.
 - stop: stop the project's containers and keep its state.
 - down: stop and remove the project's containers and network.
 - secret set|rotate|list|rm: manage project secrets on the server, locally or with --ssh.
-- admin token|audit|volume: manage tokens, audit events, and volumes.
+- admin token|audit|volume: manage tokens, audit events, and volume rm/backup/restore.
 
 ## Configuration
 

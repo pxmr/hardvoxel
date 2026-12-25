@@ -23,7 +23,22 @@ import (
 )
 
 type fakeRuntime struct {
-	removed []string
+	removed    []string
+	backupData []byte
+}
+
+func (f *fakeRuntime) BackupVolume(_ context.Context, _ string, w io.Writer) error {
+	_, err := w.Write(f.backupData)
+	return err
+}
+
+func (f *fakeRuntime) RestoreVolume(_ context.Context, _ string, r io.Reader) error {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return err
+	}
+	f.backupData = data
+	return nil
 }
 
 func (f *fakeRuntime) Pull(context.Context, string) error          { return nil }
@@ -502,6 +517,57 @@ func TestVolumeDeletionRequiresReference(t *testing.T) {
 	status, _ = request(t, http.MethodDelete, server.admin.URL+"/v1/admin/projects/my-app/volumes/data", nil, "")
 	if status != http.StatusOK || len(server.runtime.removed) != 1 {
 		t.Fatalf("remove status = %d, removed = %#v", status, server.runtime.removed)
+	}
+}
+
+func TestAdminVolumeBackupRestore(t *testing.T) {
+	server := newTestServer(t)
+	spec := config.Config{
+		Version: 1, Project: "my-app",
+		Services: map[string]config.Service{"web": {
+			Image: "nginx", Volumes: []string{"data:/data"}, Restart: "unless-stopped", Strategy: "recreate",
+		}},
+	}
+	deployment, err := server.state.ApplyProject("my-app", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := server.state.SucceedDeployment(deployment.ID); err != nil {
+		t.Fatal(err)
+	}
+	server.runtime.backupData = []byte("tar-data")
+
+	status, data := request(t, http.MethodGet,
+		server.admin.URL+"/v1/admin/projects/my-app/volumes/data/backup", nil, "")
+	if status != http.StatusOK || string(data) != "tar-data" {
+		t.Fatalf("backup status = %d, body = %q", status, data)
+	}
+
+	restoreURL := server.admin.URL + "/v1/admin/projects/my-app/volumes/data/restore"
+	response, err := http.Post(restoreURL, "application/x-tar", bytes.NewReader([]byte("new-tar")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusBadRequest {
+		t.Fatalf("restore without confirmation status = %d", response.StatusCode)
+	}
+	response, err = http.Post(restoreURL+"?yes=1", "application/x-tar", bytes.NewReader([]byte("new-tar")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(response.Body)
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusOK || string(server.runtime.backupData) != "new-tar" {
+		t.Fatalf("restore status = %d, body = %s", response.StatusCode, body)
+	}
+	if status, _ := request(t, http.MethodGet,
+		server.admin.URL+"/v1/admin/projects/my-app/volumes/other/backup", nil, ""); status != http.StatusConflict {
+		t.Fatalf("unreferenced backup status = %d", status)
+	}
+	if status, _ := request(t, http.MethodGet,
+		server.admin.URL+"/v1/admin/projects/my-app/volumes/bad!/backup", nil, ""); status != http.StatusBadRequest {
+		t.Fatalf("bad name backup status = %d", status)
 	}
 }
 

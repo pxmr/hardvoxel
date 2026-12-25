@@ -190,7 +190,7 @@ The HTTPS API uses opaque bearer tokens. V1 has no user accounts or sessions.
 - `read` — status, deployments, logs.
 
 Admin operations are not on the HTTPS API. They run over SSH against the local admin socket:
-token create/list/revoke/rotate, audit, and volume deletion.
+token create/list/revoke/rotate, audit, volume deletion, backup, and restore.
 
 There is no `admin` API scope. Following OWASP's management-endpoint guidance, the management
 surface stays off the public internet.
@@ -378,7 +378,8 @@ deployment without creating a new one.
 override mode.
 
 Snapshots do not include volumes, database contents, migrations, external services, or secret
-values. Those remain the operator's responsibility.
+values. Those remain the operator's responsibility. Named volumes can be backed up and restored
+explicitly through the local admin surface (`hardvoxel admin volume backup|restore`).
 
 Retention defaults to keeping the last 10 deployments or 30 days, whichever retains more; tune it
 with `--retention-keep` and `--retention-days`. Rollback deploys the snapshot's recorded repository
@@ -616,6 +617,5 @@ replace the node proxy. Shared storage across machines is not promised.
   to the operator.
 - How much of the existing `hardvoxel.json` schema survives the move to daemon-managed state.
 - Rootless runtime support. Rootful Docker is the v1 assumption.
-- Backup and restore of named volumes.
 - Rate-limit and audit-retention policy.
 - How to constrain `deploy` tokens further with container isolation.

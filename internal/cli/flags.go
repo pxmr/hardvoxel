@@ -28,6 +28,7 @@ type Flags struct {
 	AdminSocket   string
 	StatePath     string
 	To            string
+	From          string
 	Help          bool
 	Version       bool
 }
@@ -172,6 +173,14 @@ func ParseArgs(args []string) (Flags, []string, error) {
 			flags.To = value
 		case strings.HasPrefix(arg, "--to="):
 			flags.To = strings.TrimPrefix(arg, "--to=")
+		case arg == "--from":
+			value, err := needValue(args, &index, arg)
+			if err != nil {
+				return flags, nil, err
+			}
+			flags.From = value
+		case strings.HasPrefix(arg, "--from="):
+			flags.From = strings.TrimPrefix(arg, "--from=")
 		case strings.HasPrefix(arg, "-"):
 			return flags, nil, fmt.Errorf("unknown option %q. Run \"hardvoxel help\"", arg)
 		default:

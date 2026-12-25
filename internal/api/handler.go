@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -508,6 +509,35 @@ func (h *Handler) streamLogs(w http.ResponseWriter, r *http.Request, id string, 
 	return nil
 }
 
+func (h *Handler) validateProjectVolume(project, name string) (*state.Project, error) {
+	if !volumeNameRE.MatchString(name) {
+		return nil, fail(http.StatusBadRequest, "invalid volume name")
+	}
+	record, err := h.State.GetProject(project)
+	if err != nil {
+		return nil, err
+	}
+	if record == nil {
+		return nil, fail(http.StatusNotFound, "project not found")
+	}
+	referenced := map[string]bool{}
+	addVolumes := func(spec config.Config) {
+		for _, service := range spec.Services {
+			for _, volume := range service.Volumes {
+				referenced[strings.SplitN(volume, ":", 2)[0]] = true
+			}
+		}
+	}
+	addVolumes(record.Spec)
+	if latest, err := h.State.LatestSucceededDeployment(project); err == nil && latest != nil {
+		addVolumes(latest.Spec)
+	}
+	if !referenced[name] {
+		return nil, fail(http.StatusConflict, "volume is not referenced by this project")
+	}
+	return record, nil
+}
+
 func (h *Handler) handleAdmin(w http.ResponseWriter, r *http.Request, parts []string) error {
 	if r.Method == http.MethodPost && len(parts) == 3 && parts[0] == "v1" && parts[1] == "admin" && parts[2] == "tokens" {
 		data, err := readBody(r)
@@ -729,33 +759,63 @@ func (h *Handler) handleAdmin(w http.ResponseWriter, r *http.Request, parts []st
 		return nil
 	}
 
+	if len(parts) == 7 && parts[0] == "v1" && parts[1] == "admin" && parts[2] == "projects" && parts[4] == "volumes" {
+		project, name, action := parts[3], parts[5], parts[6]
+		if (action == "backup" && r.Method == http.MethodGet) || (action == "restore" && r.Method == http.MethodPost) {
+			if action == "restore" && r.URL.Query().Get("yes") != "1" {
+				return fail(http.StatusBadRequest, "volume restore requires yes=1")
+			}
+			if _, err := h.validateProjectVolume(project, name); err != nil {
+				return err
+			}
+			transfer, ok := h.Runtime.(runtime.VolumeTransfer)
+			if !ok {
+				return fail(http.StatusNotImplemented, "runtime does not support volume backup and restore")
+			}
+			if action == "backup" {
+				temporary, err := os.CreateTemp("", "hardvoxel-volume-*.tar")
+				if err != nil {
+					return err
+				}
+				defer os.Remove(temporary.Name())
+				defer temporary.Close()
+				if err := temporary.Chmod(0o600); err != nil {
+					return err
+				}
+				if err := transfer.BackupVolume(r.Context(), name, temporary); err != nil {
+					if runtime.IsCode(err, "not_found") {
+						return fail(http.StatusNotFound, "volume not found")
+					}
+					return err
+				}
+				if _, err := temporary.Seek(0, io.SeekStart); err != nil {
+					return err
+				}
+				w.Header().Set("content-type", "application/x-tar")
+				w.Header().Set("content-disposition", `attachment; filename="`+name+`.tar"`)
+				w.Header().Set("cache-control", "no-store")
+				w.WriteHeader(http.StatusOK)
+				_, _ = io.Copy(w, temporary)
+				h.audit(stringPtr("local-admin"), "volume.backup", stringPtr(project+"/"+name), nil)
+				return nil
+			}
+			if err := transfer.RestoreVolume(r.Context(), name, r.Body); err != nil {
+				if runtime.IsCode(err, "not_found") {
+					return fail(http.StatusNotFound, "volume not found")
+				}
+				return fail(http.StatusBadRequest, "could not restore volume: "+err.Error())
+			}
+			h.audit(stringPtr("local-admin"), "volume.restore", stringPtr(project+"/"+name), nil)
+			writeJSON(w, http.StatusOK, map[string]any{"project": project, "name": name, "restored": true}, nil)
+			return nil
+		}
+	}
+
 	if r.Method == http.MethodDelete && len(parts) == 6 && parts[0] == "v1" && parts[1] == "admin" && parts[2] == "projects" && parts[4] == "volumes" {
 		project := parts[3]
 		name := parts[5]
-		if !volumeNameRE.MatchString(name) {
-			return fail(http.StatusBadRequest, "invalid volume name")
-		}
-		record, err := h.State.GetProject(project)
-		if err != nil {
+		if _, err := h.validateProjectVolume(project, name); err != nil {
 			return err
-		}
-		if record == nil {
-			return fail(http.StatusNotFound, "project not found")
-		}
-		referenced := map[string]bool{}
-		addVolumes := func(spec config.Config) {
-			for _, service := range spec.Services {
-				for _, volume := range service.Volumes {
-					referenced[strings.SplitN(volume, ":", 2)[0]] = true
-				}
-			}
-		}
-		addVolumes(record.Spec)
-		if latest, err := h.State.LatestSucceededDeployment(project); err == nil && latest != nil {
-			addVolumes(latest.Spec)
-		}
-		if !referenced[name] {
-			return fail(http.StatusConflict, "volume is not referenced by this project")
 		}
 		if err := h.Runtime.RemoveVolume(r.Context(), name); err != nil {
 			if runtime.IsCode(err, "not_found") {

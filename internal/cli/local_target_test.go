@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"archive/tar"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -19,6 +20,7 @@ type localDocker struct {
 	mu         sync.Mutex
 	seq        int
 	containers map[string]localContainer
+	volumes    map[string]string
 	calls      [][]string
 }
 
@@ -31,7 +33,7 @@ type localContainer struct {
 }
 
 func newLocalDocker() *localDocker {
-	return &localDocker{containers: map[string]localContainer{}}
+	return &localDocker{containers: map[string]localContainer{}, volumes: map[string]string{}}
 }
 
 func (d *localDocker) Run(_ context.Context, name string, args []string, stdout, stderr io.Writer) error {
@@ -43,6 +45,17 @@ func (d *localDocker) Run(_ context.Context, name string, args []string, stdout,
 	}
 	switch args[0] {
 	case "pull", "network":
+		return nil
+	case "volume":
+		if len(args) >= 3 && args[1] == "inspect" {
+			mountpoint, ok := d.volumes[args[2]]
+			if !ok {
+				return fmt.Errorf("no such volume %s", args[2])
+			}
+			data, _ := json.Marshal([]map[string]string{{"Mountpoint": mountpoint}})
+			_, _ = stdout.Write(data)
+			return nil
+		}
 		return nil
 	case "start":
 		id := args[1]
@@ -386,6 +399,73 @@ func TestLocalTargetSecretRotateRestart(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(out), &list); err != nil || len(list.Deployments) < 2 {
 		t.Fatalf("deployments = %q, err = %v", out, err)
+	}
+}
+
+func TestLocalTargetVolumeBackupRestore(t *testing.T) {
+	configPath := writeLocalConfig(t, `{
+	  "project": "my-app",
+	  "services": {"web": {"image": "nginx:1.27-alpine", "ports": ["8080:80"], "volumes": ["data:/data"]}}
+	}`)
+	t.Setenv("HARDVOXEL_CONFIG", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("HARDVOXEL_URL", "")
+	t.Setenv("HARDVOXEL_TOKEN", "")
+	docker := newLocalDocker()
+	mountpoint := t.TempDir()
+	docker.volumes["data"] = mountpoint
+	if err := os.WriteFile(filepath.Join(mountpoint, "old.txt"), []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runCLIWithRunner(t, docker, "up", "--config", configPath); err != nil {
+		t.Fatal(err)
+	}
+	backupPath := filepath.Join(t.TempDir(), "data.tar")
+	out, err := runCLIWithRunner(t, docker, "admin", "volume", "backup", "data", "--project", "my-app", "--to", backupPath, "--config", configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "Backed up volume data from my-app") {
+		t.Fatalf("backup output = %q", out)
+	}
+	info, err := os.Stat(backupPath)
+	if err != nil || info.Size() == 0 || info.Mode().Perm() != 0o600 {
+		t.Fatalf("backup file = %v, err = %v", info, err)
+	}
+
+	restorePath := filepath.Join(t.TempDir(), "restore.tar")
+	file, err := os.Create(restorePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := tar.NewWriter(file)
+	if err := writer.WriteHeader(&tar.Header{Name: "restored.txt", Mode: 0o600, Size: 3, Typeflag: tar.TypeReg}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writer.Write([]byte("new")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runCLIWithRunner(t, docker, "admin", "volume", "restore", "data", "--project", "my-app", "--from", restorePath, "--config", configPath); err == nil {
+		t.Fatal("restore without --yes should fail")
+	}
+	out, err = runCLIWithRunner(t, docker, "admin", "volume", "restore", "data", "--project", "my-app", "--from", restorePath, "--yes", "--config", configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "Restored volume data for my-app") {
+		t.Fatalf("restore output = %q", out)
+	}
+	data, err := os.ReadFile(filepath.Join(mountpoint, "restored.txt"))
+	if err != nil || string(data) != "new" {
+		t.Fatalf("restored data = %q, err = %v", data, err)
+	}
+	if _, err := os.Stat(filepath.Join(mountpoint, "old.txt")); !os.IsNotExist(err) {
+		t.Fatalf("old file still exists: %v", err)
 	}
 }
 
