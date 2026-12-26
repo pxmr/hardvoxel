@@ -138,9 +138,15 @@ function AboutPage() {
                 <Container size={16} strokeWidth={2} className="mt-0.5 shrink-0 opacity-60" />
                 <span>Prebuilt images only. No build pipeline.</span>
               </li>
-              <li className="flex items-start gap-3">
+              <li className="flex items-start gap-3 border-b border-border pb-5">
                 <Minus size={16} strokeWidth={2} className="mt-0.5 shrink-0 opacity-60" />
                 <span>Local daemon, no hosted control plane, no cluster.</span>
+              </li>
+              <li className="flex items-start gap-3">
+                <Minus size={16} strokeWidth={2} className="mt-0.5 shrink-0 opacity-60" />
+                <span>
+                  Mechanisms that must be correct stay in the core; policies compose outside.
+                </span>
               </li>
             </ul>
           </div>

@@ -1,11 +1,14 @@
-# Hardvoxel core contract
+# Hardvoxel core contract and design principles
 
 Hardvoxel is a compact single-server appliance for running prebuilt OCI images.
 It is not a framework, control plane suite, or hosting platform. The core is
 intentionally small: it should do a precise set of things correctly and expose
 clean primitives that other tools can build on.
 
-## Principles
+**Core owns mechanisms that must be correct. External tools own policies and
+workflows built on those mechanisms.**
+
+## Design principles
 
 - One dedicated Linux server, one operator, rootful Docker/Podman.
 - Prebuilt OCI images only; no build pipeline.
@@ -16,8 +19,53 @@ clean primitives that other tools can build on.
 - Persistent state machines have explicit failure and crash recovery.
 - Public primitives are small and composable: files, tar streams, CLI JSON,
   local admin socket, and HTTPS API.
+- Core scope is decided by the inclusion gate below, not by convenience,
+  completeness, or what an implementation makes easy.
 - No schedulers, dashboards, hosted storage, accounts, plugin runtime, or UI
   inside the core.
+
+## Core inclusion gate
+
+A feature belongs in the core only when it protects the core contract itself.
+The exact moment of inclusion is when an invariant cannot be maintained through
+existing public primitives without weakening correctness or reaching into
+private core state. The response is then the smallest primitive needed to close
+that gap, never the whole surrounding workflow.
+
+Before anything is added to the core, it must pass **every** one of these checks:
+
+1. **It protects a core invariant.** It is directly required for safe deploy,
+   atomic route switching, rollback, secret confidentiality/version pinning,
+   durable state consistency, crash recovery, or host install/upgrade safety.
+   If the system remains correct without it, it is outside the core.
+2. **It cannot be safely composed from existing public primitives.** If it can
+   be built using the HTTPS API, CLI JSON, admin socket, files, tar streams,
+   container logs, or native Caddy/runtime APIs without private access or
+   bypassing invariants, it stays outside.
+3. **It requires atomic coupling with core state.** If it only works correctly
+   when sharing a transaction, lock, or state-machine transition with
+   deployments, routes, secrets, installer recovery, or SQLite state, it may
+   belong in the core. If it can observe or call the core asynchronously, it
+   belongs outside.
+4. **Its lifecycle is bounded and recoverable.** Any new durable state,
+   background loop, timer, namespace, or cleanup process must have explicit
+   crash/restart behavior and be small enough to specify and test. A second
+   long-running lifecycle or policy engine belongs outside unless a narrowly
+   defined primitive is unavoidable.
+5. **It preserves the trust boundary rather than widening it.** Changes to
+   authentication, host privileges, secret exposure, or runtime isolation are
+   core work only when they cannot be done externally. Workflows over
+   already-authorized primitives are composition.
+
+Any one failure means the feature is outside the core. Common out-of-scope
+triggers:
+
+- A workflow over existing primitives.
+- Scheduling, retention, notification, offsite storage, or reporting policy.
+- A new namespace, lifecycle, or background controller not required for
+  deploy, rollback, security, recovery, or host safety.
+- Dashboards, log shipping, metrics export, or alerting.
+- Alternative runtimes, tenancy models, release policies, or UI surfaces.
 
 ## Core responsibilities
 
@@ -116,12 +164,8 @@ The core contract is:
   boot recovery behavior.
 - TLA+ model configurations under `formal/`.
 
-## Change rule
+## Review rule
 
-Before adding anything to the core, answer:
-
-1. Does it protect deploy, rollback, routing, secrets, state, recovery, or host safety?
-2. Is it a primitive that external tools can compose, rather than a workflow?
-3. Does it add durable state, a scheduler, a security boundary, or a migration
-   burden? If yes, it belongs outside core unless explicitly justified.
-4. Can it be specified and tested precisely enough to keep the core compact?
+Every proposed core addition should be checked against the inclusion gate and
+the stable contract above. If it belongs outside the core, define or reuse the
+smallest public primitive that lets external tooling compose it instead.

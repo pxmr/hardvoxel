@@ -4,6 +4,8 @@ Hardvoxel is an open-source, single-server appliance for running prebuilt OCI im
 
 It is **not** a hosted service. There is no pricing, paid plan, or support commitment.
 
+The core design principles, inclusion gate, and scope boundary are in [CORE.md](CORE.md).
+
 Status: **v0.1.0 preview**. The Go daemon, HTTPS control plane, embedded Caddy ingress, secrets,
 rollback, and in-place upgrades are implemented. Fresh-server TLS is verified. Multi-server capacity
 pooling is later.

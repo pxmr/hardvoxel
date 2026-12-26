@@ -6,7 +6,17 @@ export const docsV010: DocsVersion = {
   intro:
     "Hardvoxel is a single-server appliance for prebuilt OCI images. Install the daemon and embedded Caddy once, then deploy over HTTPS from your project repository.",
   preview: "V0.1.0 preview. The core deploy, rollback, secrets, and upgrade paths are tested.",
-  body: `## Requirements
+  body: `## Design principles
+
+- One dedicated Linux server, one operator, rootful Docker/Podman.
+- Prebuilt OCI images only; no build pipeline.
+- Application traffic does not depend on the daemon once routes are installed.
+- Health-gated deploys and rollback from immutable snapshots.
+- SQLite is the only database; secrets are root-owned files outside SQLite.
+- Core owns mechanisms that must be correct. External tools own policies and workflows built on public primitives.
+- No schedulers, dashboards, hosted storage, accounts, plugin runtime, or UI inside the core.
+
+## Requirements
 
 - A dedicated Linux server, amd64 or arm64.
 - Rootful Docker Engine or rootful Podman.
