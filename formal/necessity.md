@@ -199,6 +199,10 @@ Previously documented counterexamples:
 - Added the Engine API runtime adapter with Unix/HTTP endpoints, automatic
   Docker/Podman socket detection, CLI fallback, streamed multiplexed logs,
   engine stats metrics, volume transfer, and Docker/Podman e2e coverage.
+- Moved installer/upgrade orchestration into a root-only Go `hardvoxel system`
+  command with embedded systemd/Caddy assets, file locking, typed Caddy JSON
+  migration, automatic release checksum verification in the thin shell
+  bootstrap, unit tests, and real Debian VM install/rollback/uninstall tests.
 - Real-server upgrade testing found that older Caddy bootstrap configs lacked
   access-log settings; upgrades now refresh the Caddy profile config and apply
   event-log settings through the running admin API without restarting Caddy.

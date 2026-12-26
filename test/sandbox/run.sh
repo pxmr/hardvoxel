@@ -19,7 +19,8 @@ set -euo pipefail
 #   HARDVOXEL_SANDBOX_KEEP=1 keep the temporary directory
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-source "$ROOT/install.sh"
+source "$ROOT/test/lib.sh"
+source "$ROOT/deploy/caddy/release.env"
 
 BASE="${HARDVOXEL_SANDBOX_DIR:-$(mktemp -d /tmp/hardvoxel-sandbox.XXXXXX)}"
 API_PORT=18787
@@ -86,9 +87,9 @@ fi
 
 CADDY_BIN="${HARDVOXEL_CADDY:-}"
 if [[ -z "$CADDY_BIN" ]]; then
-  CADDY_BIN="$BASE/caddy"
+  CADDY_BIN="$BASE/caddy-bin/caddy"
   detect_arch
-  mkdir -p "$BASE/caddy-download"
+  mkdir -p "$BASE/caddy-download" "$BASE/caddy-bin"
   log "Downloading Caddy v${CADDY_VERSION}"
   download \
     "https://github.com/caddyserver/caddy/releases/download/v${CADDY_VERSION}/caddy_${CADDY_VERSION}_linux_${CADDY_ARCH}.tar.gz" \
@@ -146,6 +147,7 @@ sed \
   -e "s#https://pebble:14000/dir#https://127.0.0.1:14000/dir#" \
   -e "s#/etc/hardvoxel/pebble-root.crt#$BASE/minica.pem#" \
   -e "s#unix//run/hardvoxel-caddy/admin.sock#unix/$BASE/caddy-admin.sock#" \
+  -e "s#/var/lib/hardvoxel-caddy/access.log#$BASE/caddy/access.log#" \
   -e "s#127.0.0.1:8787#127.0.0.1:$API_PORT#" \
   "$ROOT/deploy/caddy/pebble.json" >"$BASE/caddy.json"
 

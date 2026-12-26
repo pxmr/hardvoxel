@@ -27,7 +27,7 @@ set -euo pipefail
 #   HARDVOXEL_VM_KEEP=1        keep the VM and working directory after the test
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-source "$ROOT/install.sh"
+source "$ROOT/test/lib.sh"
 
 usage() {
   cat <<'EOF'

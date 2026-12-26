@@ -112,8 +112,9 @@ curl -fsSL https://raw.githubusercontent.com/pxmr/hardvoxel/main/install.sh |
   sudo env HARDVOXEL_VERSION=0.1.0 bash -s -- --control-host deploy.example.com
 ```
 
-The installer downloads the pinned Hardvoxel release and Caddy build, verifies checksums, installs
-the daemon, CLI, systemd units, and the Caddy bootstrap, then starts both services.
+The bootstrap script downloads and verifies the pinned Hardvoxel release archive, extracts it, and
+executes the Go installer (`hardvoxel system`). The Go installer downloads and verifies Caddy,
+installs the daemon, CLI, systemd units, and the Caddy bootstrap, then starts both services.
 
 Point `deploy.example.com` at the server and open ports 80 and 443 before relying on TLS. Then
 create the first token:
@@ -122,9 +123,9 @@ create the first token:
 sudo hardvoxel admin token create --name laptop
 ```
 
-Set `HARDVOXEL_SHA256` to the release archive checksum for a fully pinned download. In CI or from a
-checkout, set `HARDVOXEL_BIN_DIR` to a directory containing `hardvoxel` and `hardvoxel-daemon` to
-skip the download.
+The bootstrap verifies the release archive SHA-256 automatically using the release `.sha256`
+asset. Set `HARDVOXEL_SHA256` to override that checksum explicitly. In CI or from a checkout, set
+`HARDVOXEL_BIN_DIR` to a directory containing `hardvoxel` and `hardvoxel-daemon` to skip the download.
 
 `--caddy-profile` selects the Caddy bootstrap TLS profile: `production` (default, public ACME),
 `pebble` (offline ACME test server), or `internal` (Caddy local CA). Profiles live in

@@ -17,7 +17,8 @@ set -euo pipefail
 #   HARDVOXEL_E2E_KEEP=1      keep the temporary directory
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-source "$ROOT/install.sh"
+source "$ROOT/test/lib.sh"
+source "$ROOT/deploy/caddy/release.env"
 
 detect_arch
 

@@ -521,13 +521,19 @@ configuration.
 
 The installer is also the updater. There is no auto-update.
 
+- `install.sh` is a thin bootstrap: it detects Linux architecture, downloads and verifies the
+  release archive (using `HARDVOXEL_SHA256` when set or the release `.sha256` asset), extracts it, and executes
+  the release's `hardvoxel system install|upgrade|uninstall` command.
+- The installer is a root-only Go subcommand. It embeds the systemd units and Caddy profiles,
+  serializes operations with a file lock, uses typed JSON for Caddy config migration, validates
+  before switching, and owns the upgrade rollback transaction.
 - The installer detects an existing install and runs an upgrade instead of a reinstall.
 - Releases live in `/opt/hardvoxel/releases/<version>-<timestamp>`; `/opt/hardvoxel/current` is an
   atomic symlink. The CLI and daemon are symlinked through `current`.
 - An upgrade stops only the daemon. Caddy, certificates, containers, networks, secrets, and volumes
   keep running.
-- Before switching, the installer backs up SQLite with the new release's `hardvoxel backup`
-  command (`VACUUM INTO`).
+- Before switching, the installer backs up SQLite with `VACUUM INTO` using the new release's
+  state package.
 - It switches `current`, restarts the daemon, and waits for `/v1/health`.
 - On failure it switches back to the previous release, restores the database backup, and restarts
   the old daemon.
@@ -674,7 +680,8 @@ replace the node proxy. Shared storage across machines is not promised.
 
 ## Open questions
 
-- Whether v1 ships a shell installer, distro packages, or both.
+- Whether v1 also ships distro packages (`.deb`/`.rpm`) in addition to the verified bootstrap
+  plus Go installer.
 - Whether the daemon API is a documented, stable contract in v1 or private to the CLI.
 - How much of the existing `hardvoxel.json` schema survives the move to daemon-managed state.
 - Rootless runtime support. Rootful Docker is the v1 assumption.

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/pxmr/hardvoxel/internal/config"
+	"github.com/pxmr/hardvoxel/internal/installer"
 	"github.com/pxmr/hardvoxel/internal/version"
 )
 
@@ -24,6 +25,9 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) error {
 
 // RunWith executes the CLI with explicit process dependencies.
 func RunWith(ctx context.Context, args []string, out, errOut io.Writer, deps Dependencies) error {
+	if len(args) > 0 && args[0] == "system" {
+		return installer.RunCLI(ctx, args[1:], out, errOut)
+	}
 	flags, positional, err := ParseArgs(args)
 	if err != nil {
 		return err

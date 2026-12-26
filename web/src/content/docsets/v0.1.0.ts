@@ -13,7 +13,7 @@ export const docsV010: DocsVersion = {
 - A control-plane DNS name, such as deploy.example.com.
 - Ports 80 and 443 reachable from the internet.
 
-The installer installs pinned Hardvoxel and Caddy releases, verifies their checksums, and owns ports 80 and 443. Do not run another reverse proxy on the same host.
+The bootstrap script downloads and verifies the pinned Hardvoxel release, then hands off to the release's Go installer. The installer verifies Caddy, installs the daemon, CLI, systemd units, and Caddy bootstrap, and owns ports 80 and 443. Do not run another reverse proxy on the same host.
 
 ## Install
 
