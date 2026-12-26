@@ -17,6 +17,21 @@ export const docsV010: DocsVersion = {
 - No schedulers, dashboards, hosted storage, accounts, plugin runtime, or UI inside the core.
 - The inclusion gate and core design constraints are modeled in formal/Core.tla and checked with TLC.
 
+## Application shape
+
+Hardvoxel is intentionally not Docker Compose or a general reverse proxy. It supports long-running prebuilt services with one hostname per service, HTTP healthchecks (or image HEALTHCHECK), named volumes, secrets, and one private network per project.
+
+Not supported by design:
+
+- Server bind mounts, builds, one-shot jobs, schedulers, and Compose semantics such as command, init, depends_on, env_file, or custom capabilities.
+- Path rules, redirects, custom headers, forward_auth gates, static-file hosting, custom Caddy config, and wildcard or on-demand TLS.
+- Command healthchecks or container user overrides. uid/gid only control secret-copy ownership.
+- Environment interpolation. Secrets mount at /run/secrets/<name>; env_from_secrets is explicit and visible in docker inspect.
+- Cross-project service DNS. Project networks are isolated, with aliases hv-<project>-<service>.
+- Shared named-volume names across projects. A volume name is owned by only one project; cross-project claims return 409.
+
+Container names are deployment-specific. External schedulers, CI, backups, monitoring, and log collection compose over the HTTPS API, CLI, and admin primitives.
+
 ## Requirements
 
 - A dedicated Linux server, amd64 or arm64.

@@ -42,7 +42,7 @@ type Handler struct {
 	ControlHost   string
 	Logger        *slog.Logger
 	limiter       *limiter
-	domainMu      sync.Mutex
+	claimMu       sync.Mutex
 	local         bool
 	configOptions config.Options
 }
@@ -527,11 +527,25 @@ func (h *Handler) validateProjectVolume(project, name string) (*state.Project, e
 		}
 	}
 	addVolumes(record.Spec)
+	addVolumes(record.DesiredSpec)
 	if latest, err := h.State.LatestSucceededDeployment(project); err == nil && latest != nil {
 		addVolumes(latest.Spec)
 	}
 	if !referenced[name] {
 		return nil, fail(http.StatusConflict, "volume is not referenced by this project")
+	}
+	projects, err := h.projectViews()
+	if err != nil {
+		return nil, err
+	}
+	probe := config.Config{
+		Project: project,
+		Services: map[string]config.Service{
+			"volume": {Volumes: []string{name + ":/probe"}},
+		},
+	}
+	if conflict := decision.FindVolumeConflict(project, probe, projects); conflict != nil {
+		return nil, fail(http.StatusConflict, fmt.Sprintf("volume %q is also used by project %q", name, conflict.Project))
 	}
 	return record, nil
 }
@@ -927,13 +941,16 @@ func validTokenID(id string) bool {
 
 var volumeNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 
-// applySpec serializes domain claims with project creation so two concurrent
-// applies/rollbacks cannot both pass the pre-write conflict check.
+// applySpec serializes domain and volume claims with project creation so two
+// concurrent applies/rollbacks cannot both pass the pre-write conflict check.
 func (h *Handler) applySpec(project string, spec config.Config, force bool) (*state.Deployment, bool, error) {
-	h.domainMu.Lock()
-	defer h.domainMu.Unlock()
+	h.claimMu.Lock()
+	defer h.claimMu.Unlock()
 	if conflict := h.domainConflict(project, spec); conflict != nil {
 		return nil, false, fail(http.StatusConflict, fmt.Sprintf("domain %q is already used by project %q", conflict.Domain, conflict.Project))
+	}
+	if conflict := h.volumeConflict(project, spec); conflict != nil {
+		return nil, false, fail(http.StatusConflict, fmt.Sprintf("volume %q is already used by project %q", conflict.Volume, conflict.Project))
 	}
 	if !force {
 		current, err := h.State.UnchangedDeployment(project, state.SpecHash(spec))
@@ -955,10 +972,13 @@ func (h *Handler) applySpec(project string, spec config.Config, force bool) (*st
 }
 
 func (h *Handler) createRollback(project string, spec config.Config) (*state.Deployment, error) {
-	h.domainMu.Lock()
-	defer h.domainMu.Unlock()
+	h.claimMu.Lock()
+	defer h.claimMu.Unlock()
 	if conflict := h.domainConflict(project, spec); conflict != nil {
 		return nil, fail(http.StatusConflict, fmt.Sprintf("domain %q is already used by project %q", conflict.Domain, conflict.Project))
+	}
+	if conflict := h.volumeConflict(project, spec); conflict != nil {
+		return nil, fail(http.StatusConflict, fmt.Sprintf("volume %q is already used by project %q", conflict.Volume, conflict.Project))
 	}
 	deployment, err := h.State.CreateDeployment(project, spec)
 	if errors.Is(err, state.ErrDeploymentInProgress) {
@@ -971,19 +991,36 @@ func (h *Handler) createRollback(project string, spec config.Config) (*state.Dep
 }
 
 func (h *Handler) domainConflict(project string, spec config.Config) *decision.DomainConflict {
-	projects, err := h.State.ListProjects()
+	projects, err := h.projectViews()
 	if err != nil {
 		return nil
+	}
+	return decision.FindDomainConflict(project, spec, projects)
+}
+
+func (h *Handler) volumeConflict(project string, spec config.Config) *decision.VolumeConflict {
+	projects, err := h.projectViews()
+	if err != nil {
+		return nil
+	}
+	return decision.FindVolumeConflict(project, spec, projects)
+}
+
+func (h *Handler) projectViews() ([]decision.Project, error) {
+	projects, err := h.State.ListProjects()
+	if err != nil {
+		return nil, err
 	}
 	views := make([]decision.Project, 0, len(projects))
 	for _, record := range projects {
 		views = append(views, decision.Project{
-			Name:    record.Project,
-			Spec:    record.Spec,
-			Stopped: record.StoppedAt != nil,
+			Name:        record.Project,
+			Spec:        record.Spec,
+			DesiredSpec: record.DesiredSpec,
+			Stopped:     record.StoppedAt != nil,
 		})
 	}
-	return decision.FindDomainConflict(project, spec, views)
+	return views, nil
 }
 
 func (h *Handler) audit(actor *string, action string, target *string, detail *string) {

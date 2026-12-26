@@ -225,3 +225,35 @@ func ports(hostPort string) *runtime.NetworkSettings {
 		"80/tcp": {{HostPort: hostPort}},
 	}}
 }
+
+func TestFindVolumeConflict(t *testing.T) {
+	volumeSpec := func(project, volume string) config.Config {
+		return config.Config{Project: project, Services: map[string]config.Service{
+			"web": {Image: "nginx", Volumes: []string{volume + ":/data"}},
+		}}
+	}
+	projects := []Project{
+		{Name: "app-a", Spec: volumeSpec("app-a", "shared")},
+		{Name: "stopped", Stopped: true, Spec: volumeSpec("stopped", "stopped-data")},
+		{Name: "pending", Spec: volumeSpec("pending", "old"),
+			DesiredSpec: volumeSpec("pending", "pending-data")},
+	}
+	conflict := FindVolumeConflict("new", volumeSpec("new", "shared"), projects)
+	if conflict == nil || conflict.Volume != "shared" || conflict.Project != "app-a" {
+		t.Fatalf("conflict = %#v", conflict)
+	}
+	if FindVolumeConflict("app-a", volumeSpec("app-a", "shared"), projects) != nil {
+		t.Fatal("same project should not conflict")
+	}
+	conflict = FindVolumeConflict("new", volumeSpec("new", "stopped-data"), projects)
+	if conflict == nil || conflict.Project != "stopped" {
+		t.Fatalf("stopped project volume conflict = %#v", conflict)
+	}
+	conflict = FindVolumeConflict("new", volumeSpec("new", "pending-data"), projects)
+	if conflict == nil || conflict.Project != "pending" {
+		t.Fatalf("pending desired volume conflict = %#v", conflict)
+	}
+	if FindVolumeConflict("new", volumeSpec("new", "free"), projects) != nil {
+		t.Fatal("unused volume should not conflict")
+	}
+}

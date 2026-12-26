@@ -88,6 +88,7 @@ type Project struct {
 	UpdatedAt           string        `json:"updated_at"`
 	StoppedAt           *string       `json:"stopped_at"`
 	CurrentDeploymentID *string       `json:"current_deployment_id"`
+	DesiredSpec         config.Config `json:"-"`
 }
 
 // Deployment is an immutable snapshot of an apply or rollback.
@@ -405,6 +406,9 @@ func scanProject(scanner interface{ Scan(...any) error }) (*Project, error) {
 		&record.Project, &desiredJSON, &record.UpdatedAt, &record.StoppedAt,
 		&currentJSON, &currentID,
 	); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal([]byte(desiredJSON), &record.DesiredSpec); err != nil {
 		return nil, err
 	}
 	specJSON := desiredJSON

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/pxmr/hardvoxel/internal/config"
@@ -13,9 +14,10 @@ import (
 
 // Project is the routing view of a project.
 type Project struct {
-	Name    string
-	Spec    config.Config
-	Stopped bool
+	Name        string
+	Spec        config.Config
+	DesiredSpec config.Config
+	Stopped     bool
 }
 
 // DeploymentAge is the retention view of a deployment.
@@ -28,6 +30,12 @@ type DeploymentAge struct {
 // DomainConflict describes two projects claiming the same domain.
 type DomainConflict struct {
 	Domain  string
+	Project string
+}
+
+// VolumeConflict describes two projects claiming the same named volume.
+type VolumeConflict struct {
+	Volume  string
 	Project string
 }
 
@@ -267,6 +275,63 @@ func FindDomainConflict(project string, spec config.Config, projects []Project) 
 		}
 	}
 	return nil
+}
+
+// FindVolumeConflict checks whether a spec claims a named volume used by
+// another project. Both current and desired specs reserve volumes so a pending
+// apply cannot race with another project; stopped projects keep their data.
+func FindVolumeConflict(project string, spec config.Config, projects []Project) *VolumeConflict {
+	desired := map[string]bool{}
+	for _, volume := range volumeNames(spec) {
+		desired[volume] = true
+	}
+	if len(desired) == 0 {
+		return nil
+	}
+
+	ordered := append([]Project{}, projects...)
+	sort.Slice(ordered, func(i, j int) bool { return ordered[i].Name < ordered[j].Name })
+	for _, candidate := range ordered {
+		if candidate.Name == project {
+			continue
+		}
+		claimed := map[string]bool{}
+		for _, volume := range volumeNames(candidate.Spec) {
+			claimed[volume] = true
+		}
+		for _, volume := range volumeNames(candidate.DesiredSpec) {
+			claimed[volume] = true
+		}
+		names := make([]string, 0, len(claimed))
+		for name := range claimed {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			if desired[name] {
+				return &VolumeConflict{Volume: name, Project: candidate.Name}
+			}
+		}
+	}
+	return nil
+}
+
+func volumeNames(spec config.Config) []string {
+	names := map[string]bool{}
+	for _, service := range spec.Services {
+		for _, volume := range service.Volumes {
+			name, _, _ := strings.Cut(volume, ":")
+			if name != "" {
+				names[name] = true
+			}
+		}
+	}
+	result := make([]string, 0, len(names))
+	for name := range names {
+		result = append(result, name)
+	}
+	sort.Strings(result)
+	return result
 }
 
 // SelectPrunable returns deployment IDs beyond the keep count and age window.

@@ -15,6 +15,7 @@ or public projects on it; it separates operator responsibilities from software g
 
 - [ ] Encrypted offsite backups of SQLite state and secrets using `hardvoxel backup --include-secrets`.
 - [ ] Backups of named volumes through `hardvoxel admin volume backup`.
+- [ ] Named volumes are project-unique; do not point two projects at the same volume name.
 - [ ] Backup retention and storage separate from the server.
 - [ ] Periodic restore drills into a non-production host or temporary state directory.
 - [ ] At least one pre-upgrade backup retained; Hardvoxel upgrades also snapshot state automatically.

@@ -95,6 +95,10 @@ daemon
   never stored.
 - `apply` is a full reconcile. Services removed from the file are stopped and removed; named
   volumes are preserved. Volume deletion is a separate local admin action.
+- Named volumes use runtime-global names, but a volume name may be claimed by only one project
+  across its current and desired specs. Applying or rolling back a cross-project claim returns
+  `409`, and local admin backup/restore/delete reject an ambiguous shared claim. Stopped projects
+  keep their claims until their spec changes.
 - `rollback` creates a new deployment from an older snapshot and makes it current. The next `apply`
   creates a new deployment from the file and moves forward. There is no separate pin or override.
 - If daemon state is lost, the file re-applies the spec; secret values come from backup; container
@@ -190,6 +194,8 @@ steps. Clients do not create containers, networks, or routes directly.
   are part of the spec.
 - Domains are unique across active projects. An `apply` or `rollback` that would claim another
   project's domain returns `409`.
+- Named volume claims are unique across projects (current and desired specs). A cross-project
+  volume claim returns `409`.
 - Scripts and CI are clients of this API. They run on the client, not inside the daemon.
 - The CLI is the reference client and may compose read-modify-write operations for UX.
 - Low-level admin or debug endpoints, if any, are separate and unsupported.

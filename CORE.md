@@ -24,6 +24,32 @@ workflows built on those mechanisms.**
 - No schedulers, dashboards, hosted storage, accounts, plugin runtime, or UI
   inside the core.
 
+## Supported application shape
+
+Hardvoxel is deliberately not Docker Compose or a general reverse proxy. The
+supported shape is narrow so the core stays predictable:
+
+- Long-running services from prebuilt OCI images. No builds, one-shot jobs,
+  schedulers, or Compose `command`/`init`/`depends_on`/`env_file` semantics.
+- One hostname per service, routed to one container port. No path rules,
+  redirects, custom headers, `forward_auth` gates, static-file hosting, custom
+  Caddy config, or wildcard/on-demand TLS.
+- HTTP healthchecks plus image `HEALTHCHECK`; no arbitrary command
+  healthchecks.
+- Secrets are root-owned files mounted read-only at `/run/secrets/<name>`, or
+  explicitly exposed with `env_from_secrets` (visible in `docker inspect`).
+  There is no environment interpolation or custom secret mount target.
+- Server targets reject bind mounts. Named volumes use explicit
+  `name:/path` entries; names are runtime-global but may be claimed by only one
+  project at a time.
+- One private network per project with stable aliases
+  `hv-<project>-<service>`. No cross-project service DNS.
+- `uid`/`gid` set secret-copy ownership, not a container user override.
+- Container names are deployment-specific; use Hardvoxel labels, the CLI, or
+  the HTTPS API instead of fixed names.
+- External CI, schedulers, backups, monitoring, log collection, and restore
+  drills compose over the public primitives.
+
 ## Core inclusion gate
 
 A feature belongs in the core only when it protects the core contract itself.
