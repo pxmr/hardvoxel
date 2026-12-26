@@ -21,6 +21,18 @@ a local daemon and an embedded Caddy ingress. The first tagged release is `v0.1.
 
 - [ ] Optional browser UI.
 
+## Production readiness
+
+- [ ] Rootless Docker/Podman runtime support.
+- [ ] Scheduled encrypted backups for state, secrets, and named volumes.
+- [ ] Backup retention and restore-verification workflow.
+- [ ] Resource governance defaults and limits for CPU, memory, and PIDs.
+- [ ] Metrics and alerting export for external monitoring systems.
+- [ ] Stable v1 config schema and API contract with migration guarantees.
+- [ ] Release and versioning policy suitable for production upgrades.
+- [ ] Graceful or zero-downtime Caddy binary upgrade path.
+- [ ] Further deploy-token restrictions if the threat model requires them.
+
 ## v2: capacity pool
 
 - [ ] An agent on each server.

@@ -255,6 +255,7 @@ preview deploy.
 ## Notes and assumptions
 
 - A feature-necessity audit is in `formal/necessity.md`.
+- Planned model extensions and intentionally unmodeled areas are in `formal/BACKLOG.md`.
 - `RouteLocked` in the model corresponds to holding `Deployer.routeMu` from
   route switch through `SucceedDeployment`; stop/down also hold it across their
   container and route updates.

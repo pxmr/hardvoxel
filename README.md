@@ -193,6 +193,7 @@ For Caddy, systemd units, and the control-plane bootstrap, see
 - Site: <https://hardvoxel.com>
 - Docs: <https://hardvoxel.com/docs>
 - Versioned docs: <https://hardvoxel.com/docs/v0.1.0>
+- [Operations checklist](OPERATIONS.md)
 
 ## Development
 
