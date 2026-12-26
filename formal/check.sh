@@ -26,7 +26,5 @@ run_config MCDomain.cfg Domain.tla
 run_config MCSecrets.cfg Secrets.tla
 run_config MCIsolation.cfg Isolation.tla
 run_config MCEnvironments.cfg Environments.tla
-run_config MCPreviews.cfg Previews.tla
-run_config MCPreviewsLive.cfg Previews.tla
 run_config MCUpgrade.cfg Upgrade.tla
 run_config MCUpgradeLive.cfg Upgrade.tla

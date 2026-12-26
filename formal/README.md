@@ -1,8 +1,8 @@
 # Hardvoxel formal model
 
 Abstract TLA+ models of Hardvoxel's deploy, rollback, routing, crash recovery,
-domain ownership, versioned secrets, previews/TTL cleanup, environment
-resolution, and container hardening baseline. They model ordering and failure
+domain ownership, versioned secrets, environment resolution, container
+hardening baseline, and crash-safe installer transactions. They model ordering and failure
 boundaries between SQLite state, the container runtime, and Caddy; they do not
 verify Docker, Podman, Caddy, SQLite, the kernel, or the Go compiler/runtime.
 
@@ -35,14 +35,12 @@ installation is needed.
 - `MCSecrets.cfg`: versioned secrets, exact rollback, and removal
 - `MCIsolation.cfg`: container hardening validation and rollback preservation
 - `MCEnvironments.cfg`: environment resolution and project-scoped actions
-- `MCPreviews.cfg`: preview lifecycle, secret copies, and source isolation
-- `MCPreviewsLive.cfg`: preview TTL cleanup liveness
 - `MCUpgrade.cfg`: installer transaction safety across crashes
 - `MCUpgradeLive.cfg`: interrupted-upgrade recovery liveness
 
 The core configurations use `Hardvoxel.tla`; the focused models use
-`Domain.tla`, `Secrets.tla`, `Isolation.tla`, `Environments.tla`,
-`Previews.tla`, and `Upgrade.tla`.
+`Domain.tla`, `Secrets.tla`, `Isolation.tla`, `Environments.tla`, and
+`Upgrade.tla`.
 
 ## What the model covers
 
@@ -69,10 +67,8 @@ symmetry because TLC symmetry reduction is unsound for liveness checking.
 | `Secrets.Apply`, `CreateRollback`, `Complete*`, `FailDeploy` | deployment secret-version snapshots and rollback fail-closed behavior |
 | `Isolation.Deploy`, `Rollback` | config validation, default process limit, baseline profile, and snapshot-preserving rollback |
 | `Environments.Resolve`, `Apply`, `Stop` | overlay resolution into a concrete project/host and project-scoped operations |
-| `Previews.CreatePreview`, `PreviewDeploy` | preview project creation, hostname derivation, and source-snapshot deployment |
 | `Upgrade.BeginUpgrade`, `StageRelease`, `BackupState`, `SwitchRelease` | installer transaction journal, release staging, state backup, and switch |
 | `Upgrade.Crash`, `RecoverRollback`, `RecoverCommitted` | interrupted-upgrade recovery and committed cleanup |
-| `Previews.ExpirePreview`, `CleanupPreview`, `DeletePreview` | TTL expiry, explicit removal, and preview-only cleanup |
 
 The models abstract away image pulls/digests, health-check probe timing,
 optional per-service domains/ports, per-project differences in service sets,
@@ -148,21 +144,6 @@ Temporal properties:
 - `ApplyOnlyTargetsResolvedProject`: applying an environment changes only its resolved project and routes
 - `StopOnlyTargetsResolvedProject`: stopping an environment changes only its resolved project
 
-### Previews model (`Previews.tla`)
-
-- `TypeOK`
-- `UnusedPreviewSlotClean`: preview slots without an owner have no containers, routes, secrets, expiry, or deploy state
-- `PreviewSecretIsDetached`: an active preview keeps its copied source secret version even after source rotation
-- `PreviewDeployingNotLive`: a deploying preview is not routed
-- `PreviewNeedsSource`: a preview belongs to a source project
-- `PreviewVersionRegistered`: preview version files belong to the immutable registry
-
-Temporal properties:
-
-- `SourceRotationPreservesPreviews`: source secret rotation does not rewrite preview secret copies
-- `SourceStopPreservesPreviews`: stopping/downing the source leaves active preview state and secrets alone
-- `PreviewCleanupFinishes` (liveness under `ProgressFairness`): every expired preview is eventually cleaned up
-
 ### Upgrade transaction model (`Upgrade.tla`)
 
 - `TypeOK`
@@ -188,10 +169,6 @@ configurations without symmetry reduction:
 - `DeployFinishes`: every pending/running deployment eventually succeeds or fails
 - `CleanupFinishes`: post-commit cleanup eventually completes
 - `RecoveryConverges`: a restarted daemon eventually completes recovery
-
-Under `Previews.tla` fairness, checked on two projects and two preview slots:
-
-- `PreviewCleanupFinishes`: every expired preview eventually returns to an unused slot
 
 Under `Upgrade.tla` recovery fairness, checked on the installer transaction state machine:
 
@@ -248,26 +225,6 @@ and uses transition properties to verify that operations touch only the
 resolved project and its routes. Deep-merge semantics and CLI `--env` selection
 are covered by Go tests.
 
-## Previews model
-
-Preview names occupy project slots separate from source projects. Creating a
-preview requires a serving source, copies the source's current secret version
-into an independent preview project, and starts a preview deployment. TTL
-expiry is a nondeterministic transition; cleanup waits for in-flight deploys,
-clears only the preview slot, and preserves preview secrets across source
-rotations and source stop/down. Explicit removal cannot race an in-flight
-preview deploy.
-
-## Upgrade transaction model
-
-`Upgrade.tla` models the durable installer journal and crash points around
-release staging, optional Caddy replacement, daemon stop, state backup, release
-switch, candidate start, health-gated commit, rollback, and post-commit
-cleanup. Recovery from a committed journal finishes cleanup; recovery from any
-uncommitted journal restores old Caddy/state/release and restarts the old
-daemon. The model checks that no crash point leaves an unaudited mix of old
-and new durable state.
-
 ## Findings
 
 - The model found that retiring old containers before `SucceedDeployment`
@@ -281,10 +238,10 @@ and new durable state.
 - The model found that rolling back a stopped project skipped its route because
   `CreateDeployment` did not clear `stopped_at`. `CreateDeployment` now clears
   it like `ApplyProject`, covered by `TestCreateDeploymentClearsStopped`.
-- The feature-extension models checked secret versioning, previews/TTL cleanup,
-  environments, and container isolation without finding new production
-  counterexamples; they document and mechanically check the invariants added
-  for those features.
+- The feature-extension models checked secret versioning, environments,
+  container isolation, and crash-safe installer transactions without finding
+  new production counterexamples; they document and mechanically check the
+  invariants added for those features.
 
 ## Notes and assumptions
 
@@ -305,9 +262,6 @@ and new durable state.
 - Secret version IDs abstract immutable content-addressed files and their
   hashes; removing a secret deletes project-local version availability while
   deployment snapshots retain only the version IDs.
-- Preview TTL expiration is nondeterministic rather than wall-clock arithmetic;
-  preview cleanup mirrors `Deployer.Down`'s project lock by waiting for any
-  in-flight preview deploy.
 - The isolation model checks policy and snapshot preservation; it does not
   model kernel isolation or verify that Docker/Podman interpret every flag as
   intended.

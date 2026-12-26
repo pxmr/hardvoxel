@@ -147,7 +147,6 @@ sed \
   -e "s#https://pebble:14000/dir#https://127.0.0.1:14000/dir#" \
   -e "s#/etc/hardvoxel/pebble-root.crt#$BASE/minica.pem#" \
   -e "s#unix//run/hardvoxel-caddy/admin.sock#unix/$BASE/caddy-admin.sock#" \
-  -e "s#/var/lib/hardvoxel-caddy/access.log#$BASE/caddy/access.log#" \
   -e "s#127.0.0.1:8787#127.0.0.1:$API_PORT#" \
   "$ROOT/deploy/caddy/pebble.json" >"$BASE/caddy.json"
 

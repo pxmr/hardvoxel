@@ -29,9 +29,7 @@ type Engine struct {
 }
 
 var _ Interface = (*Engine)(nil)
-var _ StatsProvider = (*Engine)(nil)
 var _ Interface = (*CLI)(nil)
-var _ StatsProvider = (*CLI)(nil)
 
 // NewEngine creates an Engine API client for a unix://, tcp://, http://, or
 // https:// endpoint.

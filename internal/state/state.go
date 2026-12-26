@@ -20,7 +20,7 @@ import (
 	"github.com/pxmr/hardvoxel/internal/decision"
 )
 
-const schemaVersion = 5
+const schemaVersion = 6
 
 const timestampFormat = "2006-01-02T15:04:05.000000000Z07:00"
 
@@ -78,17 +78,6 @@ CREATE TABLE IF NOT EXISTS audit (
 CREATE INDEX IF NOT EXISTS audit_created
   ON audit(created_at DESC);
 
-CREATE TABLE IF NOT EXISTS previews (
-  name TEXT PRIMARY KEY,
-  project TEXT NOT NULL,
-  deployment_id TEXT NOT NULL,
-  hosts_json TEXT NOT NULL,
-  expires_at TEXT,
-  created_at TEXT NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS previews_project
-  ON previews(project);
 `
 
 // Project is the current successful spec for a project.
@@ -227,6 +216,11 @@ func (s *Store) migrate() error {
 			if _, err := tx.Exec("ALTER TABLE deployments ADD COLUMN secret_versions_json TEXT"); err != nil {
 				return err
 			}
+		}
+	}
+	if current < 6 {
+		if _, err := tx.Exec("DROP TABLE IF EXISTS previews"); err != nil {
+			return err
 		}
 	}
 	if _, err := tx.Exec(

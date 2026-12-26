@@ -65,18 +65,12 @@ func RunWith(ctx context.Context, args []string, out, errOut io.Writer, deps Dep
 		return deployments(ctx, rest, flags, out, deps)
 	case "logs":
 		return logs(ctx, rest, flags, out, deps)
-	case "access-logs":
-		return accessLogs(ctx, rest, flags, out, deps)
-	case "metrics":
-		return metrics(ctx, rest, flags, out, deps)
 	case "down":
 		return down(ctx, rest, flags, out, deps)
 	case "stop":
 		return stop(ctx, rest, flags, out, deps)
 	case "rollback":
 		return rollback(ctx, rest, flags, out, deps)
-	case "preview":
-		return previewCommand(ctx, rest, flags, out, deps)
 	case "server":
 		return serverCommand(rest, flags, out)
 	case "admin":
@@ -104,14 +98,9 @@ Usage:
   hardvoxel status [project] [--server <name>] [--json]
   hardvoxel deployments [project] [--server <name>] [--json]
   hardvoxel logs <service> [--project <name>] [--no-follow] [--server <name>]
-  hardvoxel access-logs [project] [--lines <n>] [--no-follow] [--json]
-  hardvoxel metrics [project] [--json]
   hardvoxel down [project] [--server <name>] [--json]
   hardvoxel stop [project] [--server <name>] [--json]
   hardvoxel rollback <deployment-id> [--project <name>] [--server <name>] [--json]
-  hardvoxel preview <deployment-id> [--ttl <duration>] [--project <name>] [--json]
-  hardvoxel preview list [project] [--project <name>] [--json]
-  hardvoxel preview rm <preview> [--project <name>] [--json]
   hardvoxel server list|use|remove
   hardvoxel admin token create --name <name> [--scopes deploy,read] [--no-expiry]
   hardvoxel admin token rotate <id> [--no-expiry]
@@ -139,13 +128,11 @@ Options:
   --env <name>              Apply an environment overlay from hardvoxel.json
   --restart                 Restart the project after rotating a secret
   --follow / --no-follow    Follow logs (default: follow)
-  --lines <n>               Access log lines to tail (default: 100)
   --ssh <target>            SSH target for admin and secret commands
   --admin-socket <path>     Local admin socket (default: ` + defaultAdminSocket + `)
   --token-stdin             Read the login token from stdin
   --to <file>               Backup destination file
   --from <file>             Restore source file
-  --ttl <duration>          Preview lifetime (default: 24h)
   --include-secrets         Include secrets in an encrypted backup archive
   --secrets <dir>           Secrets directory for backup/restore
   --passphrase-file <file>  Read backup passphrase from a file

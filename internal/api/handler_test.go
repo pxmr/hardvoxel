@@ -24,11 +24,6 @@ import (
 type fakeRuntime struct {
 	removed    []string
 	backupData []byte
-	metrics    []runtime.ContainerMetric
-}
-
-func (f *fakeRuntime) ContainerStats(context.Context, string) ([]runtime.ContainerMetric, error) {
-	return append([]runtime.ContainerMetric{}, f.metrics...), nil
 }
 
 func (f *fakeRuntime) BackupVolume(_ context.Context, _ string, w io.Writer) error {
@@ -143,55 +138,6 @@ func createToken(t *testing.T, server *testServer, scopes []string) string {
 		t.Fatal(err)
 	}
 	return result.Token
-}
-
-func TestAccessLogsAndMetrics(t *testing.T) {
-	server := newTestServer(t)
-	token := createToken(t, server, []string{"read"})
-	host := "app.example.com"
-	port := 80
-	spec := config.Config{
-		Version: 1, Project: "my-app",
-		Services: map[string]config.Service{"web": {
-			Image: "nginx", Domain: &host, Port: &port, Restart: "unless-stopped", Strategy: "rolling",
-		}},
-	}
-	deployment, err := server.state.ApplyProject("my-app", spec)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := server.state.SucceedDeployment(deployment.ID); err != nil {
-		t.Fatal(err)
-	}
-	logPath := filepath.Join(t.TempDir(), "access.log")
-	logData := `{"ts":1700000000,"status":200,"duration":0.125,"size":42,"request":{"host":"app.example.com","method":"GET","uri":"/","remote_ip":"203.0.113.4"}}
-{"ts":1700000001,"status":404,"duration":0.01,"size":0,"request":{"host":"other.example.com","method":"GET","uri":"/x","remote_ip":"203.0.113.5"}}
-`
-	if err := os.WriteFile(logPath, []byte(logData), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	server.apiHandler.AccessLogPath = logPath
-
-	status, data := request(t, http.MethodGet, server.api.URL+"/v1/projects/my-app/access-logs?lines=10", nil, token)
-	if status != http.StatusOK {
-		t.Fatalf("access log status = %d: %s", status, data)
-	}
-	if !strings.Contains(string(data), `"path":"/"`) || !strings.Contains(string(data), `"host":"app.example.com"`) ||
-		strings.Contains(string(data), "other.example.com") {
-		t.Fatalf("access log body = %s", data)
-	}
-
-	server.runtime.metrics = []runtime.ContainerMetric{{
-		ID: "cid", Name: "hv-my-app-web-1", Project: "my-app", Service: "web",
-		CPUPercent: "1.5%", MemoryUsage: "10MiB / 1GiB", PIDs: "3",
-	}}
-	status, data = request(t, http.MethodGet, server.api.URL+"/v1/projects/my-app/metrics", nil, token)
-	if status != http.StatusOK {
-		t.Fatalf("metrics status = %d: %s", status, data)
-	}
-	if !strings.Contains(string(data), `"service":"web"`) || !strings.Contains(string(data), `"cpu_percent":"1.5%"`) {
-		t.Fatalf("metrics body = %s", data)
-	}
 }
 
 func TestHealthIsPublic(t *testing.T) {
@@ -783,74 +729,6 @@ func TestApplyRejectsUnsafeRuntimeOptions(t *testing.T) {
 		if status != http.StatusBadRequest {
 			t.Fatalf("%s status = %d: %s", tc.key, status, data)
 		}
-	}
-}
-
-func TestPreviews(t *testing.T) {
-	server := newTestServer(t)
-	token := createToken(t, server, []string{"deploy", "read"})
-	if status, _ := request(t, http.MethodPut, server.admin.URL+"/v1/admin/secrets/my-app/db_password",
-		map[string]string{"value": "s3cret"}, ""); status != http.StatusOK {
-		t.Fatalf("set secret status = %d", status)
-	}
-	spec := map[string]any{
-		"version": 1, "project": "my-app",
-		"services": map[string]any{"web": map[string]any{
-			"image": "nginx", "domain": "app.example.com", "port": 80, "secrets": []string{"db_password"},
-		}},
-	}
-	status, data := request(t, http.MethodPost, server.api.URL+"/v1/projects/my-app/apply", spec, token)
-	if status != http.StatusAccepted {
-		t.Fatalf("apply status = %d: %s", status, data)
-	}
-	var applied struct {
-		DeploymentID string `json:"deployment_id"`
-	}
-	_ = json.Unmarshal(data, &applied)
-	waitDeployment(t, server, applied.DeploymentID, token)
-
-	status, data = request(t, http.MethodPost, server.api.URL+"/v1/projects/my-app/previews",
-		map[string]any{"deployment_id": applied.DeploymentID, "ttl_seconds": 60}, token)
-	if status != http.StatusAccepted {
-		t.Fatalf("preview status = %d: %s", status, data)
-	}
-	var created struct {
-		Preview      string   `json:"preview"`
-		DeploymentID string   `json:"deployment_id"`
-		Hosts        []string `json:"hosts"`
-		ExpiresAt    *string  `json:"expires_at"`
-	}
-	if err := json.Unmarshal(data, &created); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(created.Preview, "-preview-") || created.DeploymentID == "" || created.ExpiresAt == nil {
-		t.Fatalf("created = %#v", created)
-	}
-	if len(created.Hosts) != 1 || !strings.HasPrefix(created.Hosts[0], "preview-") ||
-		!strings.HasSuffix(created.Hosts[0], ".app.example.com") {
-		t.Fatalf("hosts = %#v", created.Hosts)
-	}
-	waitDeployment(t, server, created.DeploymentID, token)
-
-	status, data = request(t, http.MethodGet, server.api.URL+"/v1/projects/my-app/previews", nil, token)
-	if status != http.StatusOK || !strings.Contains(string(data), created.Preview) {
-		t.Fatalf("preview list status = %d: %s", status, data)
-	}
-	status, data = request(t, http.MethodDelete, server.api.URL+"/v1/projects/my-app/previews/"+created.Preview, nil, token)
-	if status != http.StatusOK {
-		t.Fatalf("preview remove status = %d: %s", status, data)
-	}
-	status, data = request(t, http.MethodGet, server.api.URL+"/v1/projects/my-app/previews", nil, token)
-	if status != http.StatusOK || strings.Contains(string(data), created.Preview) {
-		t.Fatalf("preview list after remove = %d: %s", status, data)
-	}
-	status, data = request(t, http.MethodGet, server.admin.URL+"/v1/admin/secrets/"+created.Preview, nil, "")
-	if status != http.StatusOK || !strings.Contains(string(data), `"secrets":[]`) {
-		t.Fatalf("preview secrets = %d: %s", status, data)
-	}
-	if status, _ := request(t, http.MethodPost, server.api.URL+"/v1/projects/my-app/previews",
-		map[string]any{"deployment_id": "missing"}, token); status != http.StatusNotFound {
-		t.Fatalf("missing deployment status = %d", status)
 	}
 }
 

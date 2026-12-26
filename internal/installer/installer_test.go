@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -148,7 +147,6 @@ func TestCaddyProfilesAndReleaseMetadata(t *testing.T) {
 				TLS  map[string]any `json:"tls"`
 				HTTP struct {
 					Servers map[string]struct {
-						Logs   map[string]any `json:"logs"`
 						Routes []struct {
 							ID string `json:"@id"`
 						} `json:"routes"`
@@ -165,9 +163,6 @@ func TestCaddyProfilesAndReleaseMetadata(t *testing.T) {
 		server := config.Apps.HTTP.Servers["srv0"]
 		if len(server.Routes) != 3 || server.Routes[0].ID != "hardvoxel-control" || server.Routes[1].ID != "hardvoxel-apps" {
 			t.Fatalf("%s: routes = %#v", name, server.Routes)
-		}
-		if server.Logs["default_logger_name"] != "access" {
-			t.Fatalf("%s: missing access log logger", name)
 		}
 		if name != "production" && len(config.Apps.TLS) == 0 {
 			t.Fatalf("%s: missing tls automation", name)
@@ -590,7 +585,7 @@ func TestCaddyUpgradeMigrationAndValidationFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(newConfig), `"logging"`) || !strings.Contains(string(newConfig), "new.example.com") || strings.Contains(string(newConfig), "old.example.com") {
+	if strings.Contains(string(newConfig), `"logging"`) || !strings.Contains(string(newConfig), "new.example.com") || strings.Contains(string(newConfig), "old.example.com") {
 		t.Fatalf("new caddy config = %s", newConfig)
 	}
 	backups, err := filepath.Glob(filepath.Join(paths.ConfigDir, "caddy.json.bak.*"))
@@ -643,49 +638,6 @@ func hasCallPrefix(calls []recordedCall, name string) bool {
 		}
 	}
 	return false
-}
-
-func TestLiveCaddyLoggingPatch(t *testing.T) {
-	root := t.TempDir()
-	paths := testPaths(root)
-	if err := os.MkdirAll(filepath.Dir(paths.CaddyAdminSocket), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	listener, err := net.Listen("unix", paths.CaddyAdminSocket)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer listener.Close()
-	type request struct {
-		path string
-		body map[string]any
-	}
-	requests := make(chan request, 2)
-	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		data, _ := io.ReadAll(r.Body)
-		var body map[string]any
-		_ = json.Unmarshal(data, &body)
-		requests <- request{path: r.URL.Path, body: body}
-		w.WriteHeader(http.StatusOK)
-	})}
-	go func() { _ = server.Serve(listener) }()
-	defer server.Close()
-	installer := newInstaller(Options{Paths: paths, Host: testHost(&fakeRunner{})})
-	if err := installer.patchLiveCaddyLogging(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	first := <-requests
-	second := <-requests
-	if first.path != "/config/logging" || second.path != "/config/apps/http/servers/srv0/logs" {
-		t.Fatalf("paths = %s, %s", first.path, second.path)
-	}
-	if second.body["default_logger_name"] != "access" {
-		t.Fatalf("server logs body = %#v", second.body)
-	}
-	data, _ := json.Marshal(first.body)
-	if !strings.Contains(string(data), filepath.ToSlash(filepath.Join(paths.CaddyStateDir, "access.log"))) {
-		t.Fatalf("logging body = %s", data)
-	}
 }
 
 func TestStagedReleaseAndLocking(t *testing.T) {

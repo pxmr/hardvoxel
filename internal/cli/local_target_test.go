@@ -402,66 +402,6 @@ func TestLocalTargetSecretRotateRestart(t *testing.T) {
 	}
 }
 
-func TestLocalTargetPreview(t *testing.T) {
-	configPath := writeLocalConfig(t, `{
-	  "project": "my-app",
-	  "services": {"web": {"image": "nginx:1.27-alpine", "domain": "app.example.com", "port": 80}}
-	}`)
-	t.Setenv("HARDVOXEL_CONFIG", filepath.Join(t.TempDir(), "config.json"))
-	t.Setenv("HARDVOXEL_URL", "")
-	t.Setenv("HARDVOXEL_TOKEN", "")
-	docker := newLocalDocker()
-	if _, err := runCLIWithRunner(t, docker, "up", "--config", configPath); err != nil {
-		t.Fatal(err)
-	}
-	out, err := runCLIWithRunner(t, docker, "deployments", "my-app", "--config", configPath, "--json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var list struct {
-		Deployments []struct {
-			ID string `json:"id"`
-		} `json:"deployments"`
-	}
-	if err := json.Unmarshal([]byte(out), &list); err != nil || len(list.Deployments) == 0 {
-		t.Fatalf("deployments = %q, err = %v", out, err)
-	}
-	out, err = runCLIWithRunner(t, docker, "preview", list.Deployments[0].ID, "--ttl", "1h", "--config", configPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out, "Preview ") || !strings.Contains(out, "Host: preview-") ||
-		!strings.Contains(out, ".app.example.com") {
-		t.Fatalf("preview output = %q", out)
-	}
-	fields := strings.Fields(strings.Split(out, "\n")[0])
-	if len(fields) < 2 {
-		t.Fatalf("preview output = %q", out)
-	}
-	name := fields[1]
-	out, err = runCLIWithRunner(t, docker, "preview", "list", "--config", configPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out, name) {
-		t.Fatalf("preview list = %q", out)
-	}
-	out, err = runCLIWithRunner(t, docker, "preview", "rm", name, "--config", configPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out, "Removed preview "+name) {
-		t.Fatalf("preview rm = %q", out)
-	}
-	out, err = runCLIWithRunner(t, docker, "preview", "list", "--config", configPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out, "no previews for my-app") {
-		t.Fatalf("preview list after rm = %q", out)
-	}
-}
-
 func TestLocalTargetVolumeBackupRestore(t *testing.T) {
 	configPath := writeLocalConfig(t, `{
 	  "project": "my-app",

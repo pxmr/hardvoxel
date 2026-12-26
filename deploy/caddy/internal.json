@@ -61,28 +61,7 @@
                 }
               ]
             }
-          ],
-          "logs": {
-            "default_logger_name": "access"
-          }
-        }
-      }
-    }
-  },
-  "logging": {
-    "logs": {
-      "access": {
-        "level": "INFO",
-        "include": [
-          "http.log.access"
-        ],
-        "writer": {
-          "output": "file",
-          "filename": "/var/lib/hardvoxel-caddy/access.log",
-          "roll": true,
-          "roll_size_mb": 50,
-          "roll_keep": 5,
-          "roll_keep_days": 30
+          ]
         }
       }
     }

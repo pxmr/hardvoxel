@@ -7,9 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -202,9 +199,6 @@ func (i *Installer) upgradeCaddyConfig(ctx context.Context) error {
 		i.warnf("new Caddy bootstrap config was rejected; restored the previous config")
 		return err
 	}
-	if err := i.patchLiveCaddyLogging(ctx); err != nil {
-		i.warnf("%v", err)
-	}
 	return nil
 }
 
@@ -228,66 +222,6 @@ func (i *Installer) validateCaddy(ctx context.Context, configPath string) error 
 			fmt.Fprintln(i.errOut, strings.TrimRight(stdout, "\n"))
 		}
 		return fmt.Errorf("caddy rejected the config: %w", err)
-	}
-	return nil
-}
-
-func (i *Installer) patchLiveCaddyLogging(ctx context.Context) error {
-	info, err := os.Stat(i.paths.CaddyAdminSocket)
-	if err != nil || info.Mode()&os.ModeSocket == 0 {
-		return nil
-	}
-	transport := &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			dialer := net.Dialer{Timeout: 10 * time.Second}
-			return dialer.DialContext(ctx, "unix", i.paths.CaddyAdminSocket)
-		},
-	}
-	client := &http.Client{Transport: transport, Timeout: 10 * time.Second}
-	defer transport.CloseIdleConnections()
-	loggingPayload := map[string]any{
-		"logs": map[string]any{
-			"access": map[string]any{
-				"level":   "INFO",
-				"include": []string{"http.log.access"},
-				"writer": map[string]any{
-					"output":         "file",
-					"filename":       filepath.ToSlash(filepath.Join(i.paths.CaddyStateDir, "access.log")),
-					"roll":           true,
-					"roll_size_mb":   50,
-					"roll_keep":      5,
-					"roll_keep_days": 30,
-				},
-			},
-		},
-	}
-	if err := postCaddyConfig(ctx, client, "http://localhost/config/logging", loggingPayload); err != nil {
-		return fmt.Errorf("could not apply Caddy access logging to the running config: %w", err)
-	}
-	if err := postCaddyConfig(ctx, client, "http://localhost/config/apps/http/servers/srv0/logs", map[string]any{"default_logger_name": "access"}); err != nil {
-		return fmt.Errorf("could not enable the Caddy access log on srv0: %w", err)
-	}
-	return nil
-}
-
-func postCaddyConfig(ctx context.Context, client *http.Client, endpoint string, payload any) error {
-	data, err := json.Marshal(payload)
-	if err != nil {
-		return err
-	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(data))
-	if err != nil {
-		return err
-	}
-	request.Header.Set("content-type", "application/json")
-	response, err := client.Do(request)
-	if err != nil {
-		return err
-	}
-	defer response.Body.Close()
-	_, _ = io.Copy(io.Discard, response.Body)
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return fmt.Errorf("caddy returned %d", response.StatusCode)
 	}
 	return nil
 }

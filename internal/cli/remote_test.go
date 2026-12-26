@@ -288,40 +288,6 @@ func startAdminTestServer(t *testing.T, handler http.HandlerFunc) string {
 	return socket
 }
 
-func TestRemoteAccessLogsAndMetrics(t *testing.T) {
-	var query string
-	startAPITestServer(t, func(w http.ResponseWriter, r *http.Request) {
-		if !checkTestAuth(w, r) {
-			return
-		}
-		switch r.URL.Path {
-		case "/v1/projects/my-app/access-logs":
-			query = r.URL.RawQuery
-			w.Header().Set("content-type", "application/x-ndjson")
-			_, _ = w.Write([]byte(`{"time":"2026-01-01T00:00:00Z","host":"app.example.com","method":"GET","path":"/","status":200,"duration_ms":12.5,"remote_ip":"203.0.113.4"}` + "\n"))
-		case "/v1/projects/my-app/metrics":
-			w.Header().Set("content-type", "application/json")
-			_, _ = w.Write([]byte(`{"project":"my-app","stopped":false,"current_deployment_id":"dep-1","deployment_count":2,"deployment_statuses":{"succeeded":2},"containers":[{"service":"web","name":"hv-my-app-web-1","cpu_percent":"1.5%","memory_usage":"10MiB / 1GiB","net_io":"1kB / 2kB","block_io":"0B / 0B","pids":"3"}]}`))
-		default:
-			http.NotFound(w, r)
-		}
-	})
-	out, err := runCLI(t, "access-logs", "--project", "my-app", "--no-follow", "--lines", "5")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out, "app.example.com") || !strings.Contains(out, "200") || query != "lines=5" {
-		t.Fatalf("access logs output = %q, query = %q", out, query)
-	}
-	out, err = runCLI(t, "metrics", "my-app")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out, "Project: my-app") || !strings.Contains(out, "1.5%") {
-		t.Fatalf("metrics output = %q", out)
-	}
-}
-
 func TestLocalAdminAndSecretCommands(t *testing.T) {
 	expiring := time.Now().UTC().Add(5 * 24 * time.Hour).Format(time.RFC3339Nano)
 	tokenList := map[string]any{"tokens": []map[string]any{

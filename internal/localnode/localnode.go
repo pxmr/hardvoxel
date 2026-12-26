@@ -18,7 +18,6 @@ import (
 
 	"github.com/pxmr/hardvoxel/internal/api"
 	"github.com/pxmr/hardvoxel/internal/deployer"
-	"github.com/pxmr/hardvoxel/internal/preview"
 	"github.com/pxmr/hardvoxel/internal/runtime"
 	"github.com/pxmr/hardvoxel/internal/secrets"
 	"github.com/pxmr/hardvoxel/internal/state"
@@ -69,8 +68,6 @@ func Start(projectDir string, version string, runtimeClient runtime.Interface) (
 		return nil, err
 	}
 	secretStore := secrets.NewStore(secretRoot)
-	previewManager := preview.NewManager(store, deployerClient, secretStore)
-	_ = previewManager.CleanupExpired(context.Background())
 	apiHandler := api.NewLocal(store, version, deployerClient, runtimeClient, secretStore, nil)
 	adminHandler := api.New(store, version, true, deployerClient, runtimeClient, secretStore, "", nil)
 	mux := http.NewServeMux()

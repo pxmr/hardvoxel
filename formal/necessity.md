@@ -30,7 +30,6 @@ the existing tests.
 | R11 | Upgrades replace only the daemon; failed upgrades roll back. |
 | R12 | Docker and Podman remain supported through the Engine API runtime adapter with CLI fallback. |
 | R13 | Deployments pin secret versions; rollback restores exact versions or fails closed without changing current secrets. |
-| R14 | Previews derive from succeeded snapshots, isolate source state/secrets, and expire cleanly. |
 | R15 | Environment overlays resolve to project-scoped targets without cross-project mutation. |
 | R16 | Deploy tokens cannot bypass container hardening defaults or request unsafe runtime options. |
 | R17 | Interrupted upgrades leave a durable journal and converge to either the old or committed new state. |
@@ -176,30 +175,25 @@ Previously documented counterexamples:
   redeploy, audit logging, API and CLI tests.
 - Added named-volume tar backup/restore through the admin surface, with
   path-traversal protection, symlink handling, streaming CLI support, and tests.
-- Added preview deployments derived from succeeded snapshots, with secret
-  copying, temporary hostnames, TTL cleanup, API/CLI commands, and tests.
 - Added environment overlays in `hardvoxel.json` with deep merge, `--env`
   selection, validation, and CLI tests.
 - Added encrypted state+secrets backup/restore archives with PBKDF2-HMAC-SHA256,
   chunked AES-256-GCM, tamper detection, and CLI tests.
 - Added content-addressed secret versions recorded by deployments; rollback
   pins the original secret values, while removing a secret removes its versions.
-- Added Caddy JSON access log configuration, per-project access-log API/CLI with
-  filtering/following, and container runtime metrics API/CLI.
 - Added versioned documentation snapshots served at `/docs/v<version>` with a
   version selector, markdown negotiation, registry tests, and route/sitemap test
   coverage for nested docs routes.
 - Hardened deploy-token containers: drop all capabilities with a documented
   minimal compatibility baseline, enforce no-new-privileges, default pids limit,
   optional read-only rootfs, and reject dangerous/unknown runtime fields.
-- Extended the TLA+ suite with `Secrets.tla`, `Previews.tla`, `Environments.tla`,
+- Extended the TLA+ suite with `Secrets.tla`, `Environments.tla`,
   and `Isolation.tla` plus their configs: immutable secret snapshots and
-  fail-closed rollback, preview secret detachment/source isolation/TTL cleanup
-  liveness, environment project-scoped action properties, and container
-  hardening/rollback invariants.
+  fail-closed rollback, environment project-scoped action properties, and
+  container hardening/rollback invariants.
 - Added the Engine API runtime adapter with Unix/HTTP endpoints, automatic
   Docker/Podman socket detection, CLI fallback, streamed multiplexed logs,
-  engine stats metrics, volume transfer, and Docker/Podman e2e coverage.
+  volume transfer, and Docker/Podman e2e coverage.
 - Moved installer/upgrade orchestration into a root-only Go `hardvoxel system`
   command with embedded systemd/Caddy assets, file locking, typed Caddy JSON
   migration, automatic release checksum verification in the thin shell
@@ -207,9 +201,9 @@ Previously documented counterexamples:
 - Added a crash-safe installer transaction journal with recovery on the next
   installer run and a boot-time `hardvoxel-recover.service`, plus `Upgrade.tla`
   model checking interrupt/crash/commit recovery and liveness.
-- Real-server upgrade testing found that older Caddy bootstrap configs lacked
-  access-log settings; upgrades now refresh the Caddy profile config and apply
-  event-log settings through the running admin API without restarting Caddy.
+- Real-server upgrade testing found that older Caddy bootstrap configs differed
+  from the current profile; upgrades now refresh the Caddy profile config
+  without restarting Caddy.
 - Exposed `--retention-keep` and `--retention-days` on the daemon with flag
   validation tests and daemon `New`/`Close` lifecycle coverage.
 - Added CLI remote command tests (`up`, `status`, `deployments`, `logs`, `down`,
@@ -243,3 +237,10 @@ Previously documented counterexamples:
 - Remaining unit-coverage gaps are mostly real runtime CLI parsing, interactive
   prompt input, and the `cmd/hardvoxel` entry point; no additional dead
   production code was found.
+
+## Core scope audit follow-up
+
+- Previews and access-log/metrics endpoints were removed from the core product in
+  the core scope audit. Backup, volume, and environment primitives remain
+  composable features; the browser UI and scheduled backup/monitoring
+  orchestration stay out of core.

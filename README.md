@@ -99,8 +99,8 @@ config (arrays replace), and `--env <name>` selects one before validation:
 hardvoxel up --env staging
 ```
 
-Commands that resolve the project from config (`up`, `status`, `logs`, `down`, `stop`, `rollback`,
-`preview`) accept `--env`. An overlay can change the project name to deploy parallel environments
+Commands that resolve the project from config (`up`, `status`, `logs`, `down`, `stop`, `rollback`)
+accept `--env`. An overlay can change the project name to deploy parallel environments
 on one server.
 
 ## Server install (v0.1.0)
@@ -195,6 +195,7 @@ For Caddy, systemd units, and the control-plane bootstrap, see
 - Site: <https://hardvoxel.com>
 - Docs: <https://hardvoxel.com/docs>
 - Versioned docs: <https://hardvoxel.com/docs/v0.1.0>
+- [Core contract](CORE.md)
 - [Operations checklist](OPERATIONS.md)
 
 ## Development

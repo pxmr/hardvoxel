@@ -29,12 +29,10 @@ type Flags struct {
 	StatePath      string
 	To             string
 	From           string
-	TTL            string
 	Environment    string
 	IncludeSecrets bool
 	SecretsPath    string
 	PassphraseFile string
-	Lines          int
 	Help           bool
 	Version        bool
 }
@@ -48,8 +46,6 @@ func ParseArgs(args []string) (Flags, []string, error) {
 		Scopes:        "deploy,read",
 		ExpiresInDays: &expiry,
 		Limit:         100,
-		TTL:           "24h",
-		Lines:         100,
 		AdminSocket:   defaultAdminSocket,
 	}
 	var positional []string
@@ -189,14 +185,6 @@ func ParseArgs(args []string) (Flags, []string, error) {
 			flags.From = value
 		case strings.HasPrefix(arg, "--from="):
 			flags.From = strings.TrimPrefix(arg, "--from=")
-		case arg == "--ttl":
-			value, err := needValue(args, &index, arg)
-			if err != nil {
-				return flags, nil, err
-			}
-			flags.TTL = value
-		case strings.HasPrefix(arg, "--ttl="):
-			flags.TTL = strings.TrimPrefix(arg, "--ttl=")
 		case arg == "--env":
 			value, err := needValue(args, &index, arg)
 			if err != nil {
@@ -223,22 +211,6 @@ func ParseArgs(args []string) (Flags, []string, error) {
 			flags.PassphraseFile = value
 		case strings.HasPrefix(arg, "--passphrase-file="):
 			flags.PassphraseFile = strings.TrimPrefix(arg, "--passphrase-file=")
-		case arg == "--lines":
-			value, err := needValue(args, &index, arg)
-			if err != nil {
-				return flags, nil, err
-			}
-			lines, err := parseLines(value)
-			if err != nil {
-				return flags, nil, err
-			}
-			flags.Lines = lines
-		case strings.HasPrefix(arg, "--lines="):
-			lines, err := parseLines(strings.TrimPrefix(arg, "--lines="))
-			if err != nil {
-				return flags, nil, err
-			}
-			flags.Lines = lines
 		case strings.HasPrefix(arg, "-"):
 			return flags, nil, fmt.Errorf("unknown option %q. Run \"hardvoxel help\"", arg)
 		default:
@@ -277,14 +249,6 @@ func parseLimit(value string) (int, error) {
 		return 0, fmt.Errorf("--limit must be an integer between 1 and 1000")
 	}
 	return limit, nil
-}
-
-func parseLines(value string) (int, error) {
-	lines, err := strconv.Atoi(value)
-	if err != nil || lines < 1 || lines > 5000 {
-		return 0, fmt.Errorf("--lines must be an integer between 1 and 5000")
-	}
-	return lines, nil
 }
 
 func parseScopes(value string) ([]string, error) {

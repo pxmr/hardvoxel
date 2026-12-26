@@ -20,9 +20,6 @@ func TestParseArgsDefaults(t *testing.T) {
 	if options.ReconcileInterval != 30*time.Second {
 		t.Fatalf("reconcile interval = %s", options.ReconcileInterval)
 	}
-	if reason := options.AccessLogPath; reason != "/var/lib/hardvoxel-caddy/access.log" {
-		t.Fatalf("access log path = %q", reason)
-	}
 	if options.RetentionKeep != 10 || options.RetentionDays != 30 {
 		t.Fatalf("retention = %d/%d", options.RetentionKeep, options.RetentionDays)
 	}

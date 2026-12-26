@@ -79,7 +79,7 @@ The publisher's identification details are on file with the host under Article 1
 ## Roadmap
 
 - Now: single-server appliance with HTTPS, TLS, secrets, rollback, and upgrades.
-- Next: v1.x improvements such as preview deployments and environment management.
+- Next: v1.x production hardening and environment management.
 - Later: multi-server capacity pooling across machines.
 
 ## Links

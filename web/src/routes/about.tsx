@@ -205,8 +205,8 @@ function AboutPage() {
                 in-place upgrades.
               </li>
               <li className="border-b border-border pb-5">
-                <span className="font-medium text-foreground">Next.</span> V1.x improvements such as
-                preview deployments and environment management.
+                <span className="font-medium text-foreground">Next.</span> V1.x production hardening
+                and environment management.
               </li>
               <li>
                 <span className="font-medium text-foreground">Later.</span> Multi-server capacity

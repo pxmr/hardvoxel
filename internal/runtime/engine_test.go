@@ -444,48 +444,6 @@ func TestEngineLogsMultiplexedAndRaw(t *testing.T) {
 	}
 }
 
-func TestEngineContainerStats(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/containers/json":
-			_, _ = io.WriteString(w, `[{"Id":"cid"}]`)
-		case r.Method == http.MethodGet && r.URL.Path == "/containers/cid/json":
-			_, _ = io.WriteString(w, `{"Id":"cid","Name":"/hv-my-app-web-1","Config":{"Labels":{"hardvoxel.service":"web"}}}`)
-		case r.Method == http.MethodGet && r.URL.Path == "/containers/cid/stats":
-			if r.URL.Query().Get("stream") != "0" {
-				t.Fatalf("stream = %q", r.URL.Query().Get("stream"))
-			}
-			_, _ = io.WriteString(w, `{
-			  "cpu_stats":{"cpu_usage":{"total_usage":200},"system_cpu_usage":1000,"online_cpus":2},
-			  "precpu_stats":{"cpu_usage":{"total_usage":100},"system_cpu_usage":0},
-			  "memory_stats":{"usage":3145728,"limit":4194304,"stats":{"inactive_file":1048576}},
-			  "networks":{"eth0":{"rx_bytes":2048,"tx_bytes":1024}},
-			  "blkio_stats":{"io_service_bytes_recursive":[{"op":"Read","value":512},{"op":"Write","value":256}]},
-			  "pids_stats":{"current":7}
-			}`)
-		default:
-			t.Fatalf("unexpected request %s %s", r.Method, r.URL.Path)
-		}
-	}))
-	defer server.Close()
-	engine, _ := NewEngine(server.URL)
-	metrics, err := engine.ContainerStats(context.Background(), "my-app")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(metrics) != 1 {
-		t.Fatalf("metrics = %#v", metrics)
-	}
-	metric := metrics[0]
-	if metric.ID != "cid" || metric.Name != "hv-my-app-web-1" || metric.Project != "my-app" || metric.Service != "web" {
-		t.Fatalf("identity = %#v", metric)
-	}
-	if metric.CPUPercent != "20.00%" || metric.MemoryUsage != "2MiB / 4MiB" ||
-		metric.NetIO != "2KiB / 1KiB" || metric.BlockIO != "512B / 256B" || metric.PIDs != "7" {
-		t.Fatalf("metric = %#v", metric)
-	}
-}
-
 func TestEngineVolumeTransfer(t *testing.T) {
 	sourceRoot := t.TempDir()
 	targetRoot := t.TempDir()

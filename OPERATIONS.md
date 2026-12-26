@@ -26,7 +26,6 @@ or public projects on it; it separates operator responsibilities from software g
 - [ ] Admin access uses local socket permissions or SSH; SSH keys are protected and rotated.
 - [ ] Deploy tokens are treated as high-trust credentials because they can run prebuilt containers.
 - [ ] Secrets are set over the local admin socket or SSH and never committed to project repositories.
-- [ ] Preview TTLs are appropriate; expired previews and their copied secrets are cleaned up.
 
 ## Deployment safety
 
@@ -40,8 +39,9 @@ or public projects on it; it separates operator responsibilities from software g
 - [ ] External uptime checks for the control hostname and every public app hostname.
 - [ ] Certificate expiry monitoring or ACME alerts.
 - [ ] Disk, memory, CPU, and container health monitoring.
-- [ ] Collection of daemon, Caddy, access-log, and container logs where needed.
-- [ ] Regular review of `hardvoxel admin audit`, deployment status, and metrics.
+- [ ] Collection of daemon, Caddy, and container logs where needed.
+- [ ] Regular review of `hardvoxel admin audit`, deployment status, and container logs.
+- [ ] External backup scheduler calls the Hardvoxel backup primitives and stores artifacts offsite.
 
 ## Risk acceptance
 

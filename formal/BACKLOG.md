@@ -1,31 +1,22 @@
 # Formal model backlog
 
 The current TLA+ suite checks focused models for deploy/rollback, domains, secrets,
-previews, environments, and container isolation. This backlog records useful future
-extensions and areas intentionally left to Go, e2e, and operational tests.
+environments, container isolation, and installer transactions. This backlog records
+useful future extensions and areas intentionally left to Go, e2e, and operational tests.
 
 ## High value
 
-- **Previews inside the core deploy/crash model.** Combine preview creation, deploys, route
-  locking, rollback, cleanup, and daemon crashes; current `Previews.tla` abstracts the real
-  deploy lifecycle.
 - **Secrets inside the core deploy/failure model.** Cover crashes, failed commits, rollback
   cancellation, concurrent rotation/removal, and cleanup interactions.
-- **Preview cleanup failures and retries.** Model partial failures in `Deployer.Down`, state
-  and secret deletion, stale records, and cleanup racing with new preview creation.
-- **Preview creation atomicity.** Verify secret copy, deployment creation, preview record
-  creation, and failures between those steps.
 - **API lock interactions.** Model `domainMu`, per-project locks, secret/admin operations,
-  previews, route locks, rollback, and reconciliation racing together.
-- **Crash/restart in feature models.** Add crash and recovery to `Secrets.tla`, `Previews.tla`,
-  `Isolation.tla`, and `Environments.tla`.
+  route locks, rollback, and reconciliation racing together.
+- **Crash/restart in feature models.** Add crash and recovery to `Secrets.tla`, `Isolation.tla`, and
+  `Environments.tla`.
 - **v2 capacity pool design.** Model agents, scheduling, rescheduling, partial failure,
   network partitions, split brain, and global/per-node ingress convergence before implementation.
 
 ## Medium value
 
-- Extend domain claims to preview and environment-specific hostnames.
-- Model retention pruning against previews, active rollback, and cleanup races.
 - Model backup/restore atomicity and partial-restore failures.
 - Model environment target changes while projects remain active.
 - Add data-flow labels for secret plaintext leakage paths.

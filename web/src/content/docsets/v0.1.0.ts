@@ -109,10 +109,7 @@ Run \`hardvoxel up --env staging\`. Commands that resolve the project from confi
 - status: show the project and latest deployment.
 - deployments: list deployment snapshots.
 - \`logs <service>\`: follow one service's logs.
-- \`access-logs [project]\`: show or follow filtered Caddy access logs.
-- \`metrics [project]\`: show deployment summary and container resource usage.
 - \`rollback <id>\`: deploy an older snapshot as the new current version.
-- \`preview <id> [--ttl]\`, \`preview list\`, \`preview rm <name>\`: temporary preview deployments.
 - stop: stop the project's containers and keep its state.
 - down: stop and remove the project's containers and network.
 - secret set|rotate|list|rm: manage project secrets on the server, locally or with --ssh.
@@ -182,7 +179,7 @@ curl -fsSL https://raw.githubusercontent.com/pxmr/hardvoxel/main/install.sh |
   sudo env HARDVOXEL_VERSION=0.2.0 bash -s -- --upgrade
 ~~~
 
-If the new daemon does not become healthy, the installer switches back to the previous release and restores the state backup. A durable transaction journal lets the next installer run or boot recovery complete or roll back an interrupted upgrade. Upgrades refresh the Caddy bootstrap config and apply access-log settings through Caddy's admin API without restarting it. Use --upgrade-binaries to update Caddy too; that restarts Caddy and briefly interrupts ingress.
+If the new daemon does not become healthy, the installer switches back to the previous release and restores the state backup. A durable transaction journal lets the next installer run or boot recovery complete or roll back an interrupted upgrade. Upgrades refresh the Caddy bootstrap config without restarting Caddy. Use --upgrade-binaries to update Caddy too; that restarts Caddy and briefly interrupts ingress.
 
 ## What it does not do
 

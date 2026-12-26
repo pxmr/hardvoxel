@@ -23,15 +23,22 @@ The CLI and HTTPS API remain the supported interface. The optional browser UI is
 
 ### Production readiness
 
-- [ ] Rootless Docker/Podman runtime support.
-- [ ] Scheduled encrypted backups for state, secrets, and named volumes.
-- [ ] Backup retention and restore-verification workflow.
-- [ ] Resource governance defaults and limits for CPU, memory, and PIDs.
-- [ ] Metrics and alerting export for external monitoring systems.
 - [ ] Stable v1 config schema and API contract with migration guarantees.
 - [ ] Release and versioning policy suitable for production upgrades.
 - [ ] Graceful or zero-downtime Caddy binary upgrade path.
 - [ ] Further deploy-token restrictions if the threat model requires them.
+- [ ] Explicit resource governance/bounds review for host safety.
+
+### Deferred
+
+- [ ] Browser UI.
+
+## Outside core
+
+These are built on Hardvoxel primitives or handled operationally, not inside the core:
+backup schedules/retention/offsite storage, monitoring/alerting stacks, dashboards,
+log shipping, rootless runtime support, multi-tenant isolation, and automatic upgrades.
+See [CORE.md](CORE.md).
 
 ## v2: capacity pool
 

@@ -90,22 +90,12 @@ fi
 cat >"$BASE/caddy.json" <<JSON
 {
   "admin": { "listen": "unix/$RUN/caddy-admin.sock" },
-  "logging": {
-    "logs": {
-      "access": {
-        "level": "INFO",
-        "include": ["http.log.access"],
-        "writer": { "output": "file", "filename": "$BASE/access.log" }
-      }
-    }
-  },
   "apps": {
     "http": {
       "servers": {
         "srv0": {
           "listen": ["127.0.0.1:${HTTP_PORT}"],
           "automatic_https": { "disable": true },
-          "logs": { "default_logger_name": "access" },
           "routes": [
             {
               "@id": "hardvoxel-control",
@@ -138,7 +128,6 @@ start_daemon() {
     --secret-root "$STATE/secrets" \
     --secret-run-root "$STATE/run/secrets" \
     --caddy-admin "unix/$RUN/caddy-admin.sock" \
-    --access-log "$BASE/access.log" \
     --reconcile-interval 0 \
     >"$BASE/daemon.log" 2>&1 &
   DAEMON_PID=$!
@@ -233,14 +222,6 @@ JSON
 cli up --config "$BASE/app-a.json" --server e2e >/dev/null
 assert_ok a.test
 
-for _ in $(seq 1 20); do
-  cli access-logs --project "$PROJECT_A" --no-follow --lines 20 --server e2e 2>/dev/null | grep -q "a.test" && break
-  sleep 0.1
-done
-cli access-logs --project "$PROJECT_A" --no-follow --lines 20 --server e2e | grep -q "a.test" ||
-  die "access logs did not include a.test"
-cli metrics "$PROJECT_A" --server e2e --json | grep -q '"service": "web"' ||
-  die "metrics did not include the web service"
 
 for _ in $(seq 1 30); do
   cli logs web --project "$PROJECT_A" --no-follow --server e2e 2>/dev/null | grep -q 'GET / HTTP' && break

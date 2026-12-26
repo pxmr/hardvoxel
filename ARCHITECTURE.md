@@ -1,5 +1,7 @@
 # Architecture
 
+Core scope: [CORE.md](CORE.md).
+
 Status: **v0.1.0 preview.** The Go daemon and CLI, HTTPS control plane, embedded Caddy, secrets,
 rollback, in-place upgrades, and installer are implemented. Fresh-server install/TLS verification is
 complete. The first tagged release is v0.1.0.
@@ -63,7 +65,7 @@ daemon
 - Reads `hardvoxel.json`, sends the spec to the daemon, and renders deployment progress.
 - Supports `--json` for scripts. The API is the stable interface, not CLI output.
 - `hardvoxel admin ...` and `hardvoxel secret ...` can run over SSH against the local admin socket.
-- Keeps `up`, `down`, `status`, `logs`, `access-logs`, and `metrics`, and adds `rollback`.
+- Keeps `up`, `down`, `status`, `logs`, and `rollback`.
 - The local development path is an embedded node with development capabilities, selected when no
   server is configured or with `hardvoxel server use local`.
 - The HTTPS CLI implements `login`, `up`, `status`, `deployments`, `logs`, `down`, `rollback`,
@@ -172,14 +174,9 @@ steps. Clients do not create containers, networks, or routes directly.
 | `GET` | `/v1/projects/{project}/deployments` | `read` | Deployment history. |
 | `GET` | `/v1/deployments/{id}` | `read` | Deployment progress and result. |
 | `POST` | `/v1/projects/{project}/rollback` | `deploy` | Create a new current deployment from an older snapshot. |
-| `POST` | `/v1/projects/{project}/previews` | `deploy` | Create a temporary preview project from a succeeded deployment snapshot. |
-| `GET` | `/v1/projects/{project}/previews` | `read` | List previews for a project. |
-| `DELETE` | `/v1/projects/{project}/previews/{name}` | `deploy` | Remove a preview and its containers, state, and secret copies. |
 | `POST` | `/v1/projects/{project}/stop` | `deploy` | Stop containers, keep state. |
 | `DELETE` | `/v1/projects/{project}` | `deploy` | Destroy containers and networks; volumes require local admin. |
 | `GET` | `/v1/projects/{project}/logs` | `read` | Container logs. |
-| `GET` | `/v1/projects/{project}/access-logs` | `read` | Filtered Caddy JSON access logs for the project's hosts. |
-| `GET` | `/v1/projects/{project}/metrics` | `read` | Project deployment summary and container resource metrics. |
 | `GET` | `/v1/health` | public | Minimal status. |
 
 - All endpoints except `/v1/health` require `Authorization: Bearer hv_...`.
@@ -332,7 +329,7 @@ semantics; Caddy terminates HTTP and TLS.
 - It speaks JSON natively, so routes are generated from Hardvoxel's model instead of templated
   into a Caddyfile.
 - Automatic HTTPS, HTTP-to-HTTPS redirects, HTTP/3, access logs, metrics, and upstream status are
-  built in.
+  built into Caddy itself; Hardvoxel does not wrap those observability surfaces as core features.
 - It does not need the Docker socket. The daemon drives it over a permissioned Unix socket.
 - It terminates TLS for the control-plane hostname and proxies it to the daemon on loopback.
 - It is a single static binary, which keeps the appliance small.
@@ -390,12 +387,6 @@ project may be pending or running; a second apply returns 409 until it finishes.
 `rollback` deploys an older snapshot as a new current deployment, using the same health-gated
 sequence.
 
-Previews create a temporary project from a succeeded deployment snapshot. Each routed service gets
-a `preview-<token>.<domain>` hostname, production state is untouched, and preview secrets are
-copied. Previews expire after a TTL (default 24 hours) and are cleaned up by daemon reconciliation
-or the next local command; `hardvoxel preview rm` removes them explicitly. Preview services share
-named volumes with the source project, so avoid destructive preview writes unless intended.
-
 ## Deployments and rollback
 
 Every new apply creates an immutable deployment: the spec, image digests, secret versions, non-secret
@@ -428,8 +419,7 @@ removes it. Requests still running when the timeout expires may be interrupted.
 - `hardvoxel-caddy.service` runs Caddy from `/etc/hardvoxel/caddy.json` with `--resume`. The first
   boot loads the static bootstrap; later restarts resume the last autosaved config.
 - Caddy autosaves under `/var/lib/hardvoxel-caddy/caddy`; certificates and ACME state live there
-  too. Caddy access logs are written as JSON lines to `/var/lib/hardvoxel-caddy/access.log`
-  (configurable with `--access-log` on the daemon) for `hardvoxel access-logs`.
+  too.
 - Caddy runs one HTTP server with two route sets: a static control-plane route for the API hostname,
   and an app route set managed by the daemon.
 - The daemon replaces only the app route set through Caddy's config API, targeted by `@id`; it never
@@ -455,7 +445,7 @@ The pure decision layer is tested without IO. The imperative shell is tested at 
 - Unit and adapter tests inject `runtime.Interface`, `ingress.Ingress`, `command.Runner`, and
   `command.SSHRunner`.
 - `test/e2e.sh` runs real Podman or Docker with Caddy for deploy, routing, secrets, rollback,
-  logs, metrics, and recovery; with Docker it forces the Engine API adapter, while Podman covers
+  logs, and recovery; with Docker it forces the Engine API adapter, while Podman covers
   both engine and CLI fallback paths.
 - `test/sandbox/` runs real Caddy and Pebble for ACME certificate issuance.
 - `test/registry.sh` runs a real authenticated registry and verifies that a deploy without
@@ -465,7 +455,7 @@ The pure decision layer is tested without IO. The imperative shell is tested at 
   internal Caddy profile, deploys an app with a secret, upgrades, verifies failed-upgrade rollback,
   and uninstalls.
 - `make formal` runs TLC over the deploy/rollback core, domain ownership, secret versioning,
-  previews/TTL cleanup, environment resolution, and container isolation models in `formal/`.
+  environment resolution, container isolation, and crash-safe installer transaction models in `formal/`.
 
 These automated tests use fake DNS and a local CA, not public DNS or Let's Encrypt. Fresh-server
 public-CA behavior was verified separately as part of the v0.1.0 release checks.
@@ -543,9 +533,8 @@ The installer is also the updater. There is no auto-update.
   the old daemon.
 - Caddy stays at its pinned version unless `--upgrade-binaries` is explicit. That path restarts
   Caddy and briefly interrupts ingress. Hardvoxel itself is versioned by release.
-- An upgrade refreshes the Caddy bootstrap config from the matching profile and applies access-log
-  settings to the running Caddy through its admin API, preserving existing app routes without
-  restarting Caddy.
+- An upgrade refreshes the Caddy bootstrap config from the matching profile without restarting
+  Caddy or dropping existing app routes.
 - The installer keeps the last five releases. It never removes the current one.
 - The state database schema is upgraded by the daemon on startup. The pre-upgrade backup is the
   rollback boundary.
