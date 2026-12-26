@@ -554,7 +554,8 @@ upgrade_caddy_config() {
   fi
 
   log "Updating Caddy bootstrap config (${profile})"
-  local backup="${config}.bak.$(date +%s)"
+  local backup
+  backup="${config}.bak.$(date +%s)"
   cp -a "$config" "$backup"
   install -m 0644 "$source" "$config"
   if [[ -n "$control_host" ]]; then
