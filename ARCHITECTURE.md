@@ -1,6 +1,6 @@
 # Architecture
 
-Core scope: [CORE.md](CORE.md).
+Core scope: [CORE.md](CORE.md). Release policy: [VERSIONING.md](VERSIONING.md).
 
 Status: **v0.1.0 preview.** The Go daemon and CLI, HTTPS control plane, embedded Caddy, secrets,
 rollback, in-place upgrades, and installer are implemented. Fresh-server install/TLS verification is
@@ -444,6 +444,8 @@ The pure decision layer is tested without IO. The imperative shell is tested at 
 
 - Unit and adapter tests inject `runtime.Interface`, `ingress.Ingress`, `command.Runner`, and
   `command.SSHRunner`.
+- Contract tests freeze the v1 config schema fields, HTTPS API scopes and error envelope, admin
+  boundary, state schema tables and migrations, and core CLI surface.
 - `test/e2e.sh` runs real Podman or Docker with Caddy for deploy, routing, secrets, rollback,
   logs, and recovery; with Docker it forces the Engine API adapter, while Podman covers
   both engine and CLI fallback paths.
@@ -509,7 +511,8 @@ configuration.
 
 ## Updates
 
-The installer is also the updater. There is no auto-update.
+The installer is also the updater. There is no auto-update. Compatibility,
+artifact, upgrade, and downgrade guarantees are defined in [VERSIONING.md](VERSIONING.md).
 
 - `install.sh` is a thin bootstrap: it detects Linux architecture, downloads and verifies the
   release archive (using `HARDVOXEL_SHA256` when set or the release `.sha256` asset), extracts it, and executes
@@ -675,7 +678,5 @@ replace the node proxy. Shared storage across machines is not promised.
 
 - Whether v1 also ships distro packages (`.deb`/`.rpm`) in addition to the verified bootstrap
   plus Go installer.
-- Whether the daemon API is a documented, stable contract in v1 or private to the CLI.
-- How much of the existing `hardvoxel.json` schema survives the move to daemon-managed state.
 - Rootless runtime support. Rootful Docker is the v1 assumption.
 - Rate-limit and audit-retention policy.

@@ -1017,8 +1017,12 @@ func (h *Handler) requireToken(r *http.Request, scope string) (*auth.Token, erro
 	h.limiter.reset(address)
 
 	if scope != "" && !auth.HasScope(record, scope) {
-		h.audit(stringPtr(record.Name), "auth.denied", stringPtr(address), stringPtr("missing scope: "+scope))
-		return nil, fail(http.StatusForbidden, "token lacks the "+scope+" scope")
+		// The deploy scope includes read access: deployment clients need status,
+		// history, and logs without a separate token.
+		if scope != "read" || !auth.HasScope(record, "deploy") {
+			h.audit(stringPtr(record.Name), "auth.denied", stringPtr(address), stringPtr("missing scope: "+scope))
+			return nil, fail(http.StatusForbidden, "token lacks the "+scope+" scope")
+		}
 	}
 	_ = h.State.TouchToken(record.ID)
 	return record, nil

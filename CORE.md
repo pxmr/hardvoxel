@@ -152,7 +152,8 @@ removed with this feature. Schema migration version 6 drops the preview table.
 
 ## Stable contract to protect
 
-The core contract is:
+Release compatibility, artifact, and upgrade/downgrade guarantees are defined in
+[VERSIONING.md](VERSIONING.md). The core contract is:
 
 - `hardvoxel.json` schema version 1 and documented validation behavior.
 - Deployment snapshots, statuses, rollback, and secret-version pinning.

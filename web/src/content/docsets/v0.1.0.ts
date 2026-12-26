@@ -191,6 +191,8 @@ curl -fsSL https://raw.githubusercontent.com/pxmr/hardvoxel/main/install.sh |
 
 If the new daemon does not become healthy, the installer switches back to the previous release and restores the state backup. A durable transaction journal lets the next installer run or boot recovery complete or roll back an interrupted upgrade. Upgrades refresh the Caddy bootstrap config without restarting Caddy. Use --upgrade-binaries to update Caddy too; that restarts Caddy and briefly interrupts ingress.
 
+Releases use MAJOR.MINOR.PATCH tags. Within a v1 release line, hardvoxel.json version 1 and the documented /v1 API routes and scopes keep their meaning; additive fields may appear in minor releases. The SQLite state schema is internal and forward-only. In-place downgrade after a migration is unsupported; the pre-upgrade SQLite backup is the rollback boundary. Before 1.0, minor releases may change contracts with release notes and a migration path. Human-readable CLI output is not a stable machine interface; scripts should use the HTTPS API or documented JSON output.
+
 ## What it does not do
 
 - No builds. You build and push the image.

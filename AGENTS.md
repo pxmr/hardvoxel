@@ -7,6 +7,7 @@ Instructions for AI agents and humans working in this repository.
 - `README.md`
 - `ARCHITECTURE.md`
 - `CORE.md`
+- `VERSIONING.md`
 - `ROADMAP.md`
 - `DESIGN.md`
 - `CONTRIBUTING.md`

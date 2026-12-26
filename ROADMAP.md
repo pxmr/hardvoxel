@@ -23,8 +23,8 @@ The CLI and HTTPS API remain the supported interface. The optional browser UI is
 
 ### Production readiness
 
-- [ ] Stable v1 config schema and API contract with migration guarantees.
-- [ ] Release and versioning policy suitable for production upgrades.
+- [x] Versioning, release, and migration policy in VERSIONING.md with contract tests for the config schema, HTTPS API scopes and admin boundary, state schema, and core CLI.
+- [ ] Final v1 contract freeze and migration guarantee sign-off after remaining v1.x hardening.
 - [ ] Graceful or zero-downtime Caddy binary upgrade path.
 - [ ] Further deploy-token restrictions if the threat model requires them.
 - [ ] Explicit resource governance/bounds review for host safety.
