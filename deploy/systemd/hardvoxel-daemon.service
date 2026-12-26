@@ -1,7 +1,7 @@
 [Unit]
 Description=Hardvoxel daemon
 Documentation=https://hardvoxel.com/docs
-After=network-online.target docker.service
+After=network-online.target docker.service hardvoxel-recover.service
 Wants=network-online.target docker.service
 
 [Service]

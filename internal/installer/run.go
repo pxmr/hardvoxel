@@ -20,15 +20,23 @@ func (i *Installer) Run(ctx context.Context) error {
 	if i.euid() != 0 {
 		return errors.New("run as root (sudo ./install.sh ...)")
 	}
+	if i.options.Command == "recover" {
+		return i.RecoverCommand(ctx)
+	}
 	if err := i.acquireLock(); err != nil {
 		return err
 	}
 	defer i.releaseLock()
+	if runtime.GOOS != "linux" {
+		return errors.New("hardvoxel installs on linux only")
+	}
+	if recovered, err := i.recoverInterrupted(ctx, i.options.Command != "uninstall"); err != nil {
+		return err
+	} else if recovered {
+		i.logf("Recovered interrupted transaction before continuing")
+	}
 	if i.options.Command == "uninstall" {
 		return i.Uninstall(ctx)
-	}
-	if runtime.GOOS != "linux" {
-		return errors.New("hardvoxel installs on Linux only")
 	}
 	if runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
 		return fmt.Errorf("unsupported architecture: %s", runtime.GOARCH)
@@ -69,6 +77,28 @@ func (i *Installer) Run(ctx context.Context) error {
 		return i.Upgrade(ctx)
 	}
 	return i.Install(ctx)
+}
+
+// RecoverCommand runs an explicit or boot-time transaction recovery.
+func (i *Installer) RecoverCommand(ctx context.Context) error {
+	if i.euid() != 0 {
+		return errors.New("run as root (sudo ./install.sh ...)")
+	}
+	if err := i.acquireLock(); err != nil {
+		if i.options.Boot && strings.Contains(err.Error(), "already running") {
+			return nil
+		}
+		return err
+	}
+	defer i.releaseLock()
+	recovered, err := i.recoverInterrupted(ctx, !i.options.Boot)
+	if err != nil {
+		return err
+	}
+	if !recovered && !i.options.Boot {
+		i.logf("No interrupted Hardvoxel transaction found")
+	}
+	return nil
 }
 
 func (i *Installer) acquireLock() error {
@@ -287,20 +317,34 @@ func (i *Installer) Upgrade(ctx context.Context) error {
 	if previous, err := filepath.EvalSymlinks(i.paths.CurrentLink); err == nil {
 		i.previousRelease = previous
 	}
-	if err := i.installRelease(); err != nil {
+	i.releaseDir = i.nextReleaseDir()
+	i.transaction = &transaction{
+		Version:         transactionVersion,
+		Action:          "upgrade",
+		Phase:           "staging",
+		PreviousRelease: i.previousRelease,
+		NewRelease:      i.releaseDir,
+		UpgradeBinaries: i.options.UpgradeBinaries,
+		StartedAt:       i.now().UTC().Format(time.RFC3339),
+	}
+	if err := i.writeTransaction(i.transaction); err != nil {
 		return err
+	}
+	if err := i.installReleaseAt(i.releaseDir); err != nil {
+		return i.rollbackUpgrade(ctx, fmt.Errorf("release staging failed: %w", err))
+	}
+	if err := i.updateTransaction("staged"); err != nil {
+		return i.rollbackUpgrade(ctx, fmt.Errorf("transaction update failed: %w", err))
 	}
 	if i.options.UpgradeBinaries {
 		if err := i.installCaddyIfNeeded(ctx); err != nil {
-			i.removeFailedRelease()
-			return err
+			return i.rollbackUpgrade(ctx, fmt.Errorf("caddy install failed: %w", err))
 		}
 	} else {
 		i.logf("Keeping the current Caddy (use --upgrade-binaries to update)")
 		if info, err := os.Stat(i.paths.CaddyPath); err != nil || info.Mode()&0o111 == 0 {
 			if err := i.installCaddyIfNeeded(ctx); err != nil {
-				i.removeFailedRelease()
-				return err
+				return i.rollbackUpgrade(ctx, fmt.Errorf("caddy install failed: %w", err))
 			}
 		}
 	}
@@ -308,10 +352,16 @@ func (i *Installer) Upgrade(ctx context.Context) error {
 	_, _, _ = i.run(ctx, time.Minute, "systemctl", "stop", "hardvoxel-daemon.service")
 
 	if err := i.backupState(ctx); err != nil {
-		i.restoreCaddyBinaries()
-		i.removeFailedRelease()
-		_, _, _ = i.run(ctx, time.Minute, "systemctl", "start", "hardvoxel-daemon.service")
+		i.transaction.BackupDir = ""
+		if rollbackErr := i.restoreTransaction(ctx, i.transaction, true); rollbackErr != nil {
+			return fmt.Errorf("could not back up state and rollback failed: %v; manual recovery is required", rollbackErr)
+		}
+		_ = i.clearTransaction()
 		return errors.New("could not back up state; the existing release was not changed")
+	}
+	i.transaction.BackupDir = i.backupDir
+	if err := i.updateTransaction("backed_up"); err != nil {
+		return i.rollbackUpgrade(ctx, fmt.Errorf("transaction update failed: %w", err))
 	}
 
 	steps := []func() error{
@@ -325,46 +375,56 @@ func (i *Installer) Upgrade(ctx context.Context) error {
 			return i.rollbackUpgrade(ctx, fmt.Errorf("upgrade failed (%w); rolling back", err))
 		}
 	}
+	if err := i.updateTransaction("switching"); err != nil {
+		return i.rollbackUpgrade(ctx, fmt.Errorf("transaction update failed: %w", err))
+	}
 	if err := i.switchRelease(i.releaseDir); err != nil {
 		return i.rollbackUpgrade(ctx, fmt.Errorf("upgrade failed (%w); rolling back", err))
 	}
 	if err := i.installWrappers(); err != nil {
 		return i.rollbackUpgrade(ctx, fmt.Errorf("upgrade failed (%w); rolling back", err))
 	}
+	if err := i.updateTransaction("starting"); err != nil {
+		return i.rollbackUpgrade(ctx, fmt.Errorf("transaction update failed: %w", err))
+	}
 	if err := i.startServices(ctx); err != nil {
 		return i.rollbackUpgrade(ctx, errors.New("the new release did not become healthy; rolling back"))
 	}
+	if err := i.updateTransaction("committed"); err != nil {
+		return i.rollbackUpgrade(ctx, fmt.Errorf("could not commit upgrade transaction: %w", err))
+	}
 	i.cleanupCaddyBackups()
 	i.cleanupReleases()
+	if err := i.clearTransaction(); err != nil {
+		return fmt.Errorf("upgrade succeeded but could not clear installer transaction: %w", err)
+	}
 	i.logUpgradeSummary()
 	return nil
 }
 
 func (i *Installer) rollbackUpgrade(ctx context.Context, reason error) error {
 	i.warnf("%v", reason)
-	_, _, _ = i.run(ctx, time.Minute, "systemctl", "stop", "hardvoxel-daemon.service")
-	if i.options.UpgradeBinaries {
-		i.restoreCaddyBinaries()
-		_, _, _ = i.run(ctx, time.Minute, "systemctl", "restart", "hardvoxel-caddy.service")
-		_ = i.waitCaddy(ctx)
-	}
-	if i.backupDir != "" {
-		if err := i.restoreState(ctx); err != nil {
-			return fmt.Errorf("upgrade failed and the state restore failed: %w; manual recovery is required", err)
+	tx := i.transaction
+	if tx == nil {
+		tx = &transaction{
+			Version:         transactionVersion,
+			Action:          "upgrade",
+			Phase:           "switching",
+			PreviousRelease: i.previousRelease,
+			NewRelease:      i.releaseDir,
+			BackupDir:       i.backupDir,
+			UpgradeBinaries: i.options.UpgradeBinaries,
 		}
-	} else {
-		i.warnf("no state backup is available to restore")
 	}
-	if i.previousRelease != "" {
-		if _, err := os.Stat(i.previousRelease); err == nil {
-			_ = i.switchRelease(i.previousRelease)
-			i.removeFailedRelease()
-			_, _, _ = i.run(ctx, time.Minute, "systemctl", "restart", "hardvoxel-daemon.service")
-			if err := i.waitDaemon(ctx); err == nil {
-				return fmt.Errorf("upgrade failed; rolled back to %s", filepath.Base(i.previousRelease))
-			}
-			return errors.New("upgrade failed and the rollback is not healthy; inspect journalctl -u hardvoxel-daemon")
-		}
+	if err := i.restoreTransaction(ctx, tx, true); err != nil {
+		return fmt.Errorf("upgrade failed and rollback failed: %w; manual recovery is required", err)
+	}
+	if err := i.clearTransaction(); err != nil {
+		return fmt.Errorf("upgrade rolled back but could not clear installer transaction: %w", err)
+	}
+	i.cleanupCaddyBackups()
+	if tx.PreviousRelease != "" {
+		return fmt.Errorf("upgrade failed; rolled back to %s", filepath.Base(tx.PreviousRelease))
 	}
 	return errors.New("upgrade failed and no previous Go release is available; inspect journalctl -u hardvoxel-daemon")
 }
@@ -425,7 +485,7 @@ func (i *Installer) Uninstall(ctx context.Context) error {
 		return errors.New("run as root (sudo ./install.sh ...)")
 	}
 	i.logf("Stopping and disabling services")
-	_, _, _ = i.run(ctx, time.Minute, "systemctl", "disable", "--now", "hardvoxel-daemon.service", "hardvoxel-caddy.service")
+	_, _, _ = i.run(ctx, time.Minute, "systemctl", "disable", "--now", "hardvoxel-daemon.service", "hardvoxel-caddy.service", "hardvoxel-recover.service")
 
 	runtimeName := ""
 	for _, candidate := range []string{"docker", "podman"} {

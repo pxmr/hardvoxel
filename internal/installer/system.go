@@ -204,7 +204,7 @@ func (i *Installer) downloadCaddy(ctx context.Context, version, expectedSHA stri
 	return nil
 }
 
-func (i *Installer) installRelease() error {
+func (i *Installer) nextReleaseDir() string {
 	base := sanitizeReleaseName(i.options.Version)
 	if base == "" {
 		base = "dev"
@@ -214,6 +214,14 @@ func (i *Installer) installRelease() error {
 	if _, err := os.Stat(dir); err == nil {
 		dir = filepath.Join(i.paths.ReleasesDir, fmt.Sprintf("%s-%d", base, os.Getpid()))
 	}
+	return dir
+}
+
+func (i *Installer) installRelease() error {
+	return i.installReleaseAt(i.nextReleaseDir())
+}
+
+func (i *Installer) installReleaseAt(dir string) error {
 	i.logf("Installing release %s", filepath.Base(dir))
 	if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
 		return err
@@ -336,7 +344,7 @@ func (i *Installer) installUnits() error {
 	}
 	i.logf("Installing systemd units")
 	changed := false
-	for _, unit := range []string{"hardvoxel-daemon.service", "hardvoxel-caddy.service"} {
+	for _, unit := range []string{"hardvoxel-daemon.service", "hardvoxel-caddy.service", "hardvoxel-recover.service"} {
 		data, err := deploy.FS.ReadFile("systemd/" + unit)
 		if err != nil {
 			return err
@@ -397,8 +405,8 @@ func (i *Installer) startServices(ctx context.Context) error {
 		return i.hooks.startServices(ctx)
 	}
 	i.logf("Starting services")
-	if _, stderr, err := i.run(ctx, time.Minute, "systemctl", "enable", "hardvoxel-caddy.service", "hardvoxel-daemon.service"); err != nil {
-		return i.commandError("systemctl", []string{"enable", "hardvoxel-caddy.service", "hardvoxel-daemon.service"}, stderr, err)
+	if _, stderr, err := i.run(ctx, time.Minute, "systemctl", "enable", "hardvoxel-caddy.service", "hardvoxel-recover.service", "hardvoxel-daemon.service"); err != nil {
+		return i.commandError("systemctl", []string{"enable", "hardvoxel-caddy.service", "hardvoxel-recover.service", "hardvoxel-daemon.service"}, stderr, err)
 	}
 	if i.options.Command == "install" {
 		_ = os.Remove(i.paths.CaddyAdminSocket)
@@ -574,11 +582,15 @@ func (i *Installer) restoreState(ctx context.Context) error {
 	return applyOwner(statePath, "root", adminGroup)
 }
 
-func (i *Installer) restoreCaddyBinaries() {
+func (i *Installer) restoreCaddyBinaries() bool {
 	previous := i.paths.CaddyPath + ".previous"
 	if info, err := os.Stat(previous); err == nil && info.Mode().IsRegular() {
-		_ = copyFile(previous, i.paths.CaddyPath, 0o755)
+		if copyFile(previous, i.paths.CaddyPath, 0o755) == nil {
+			_ = os.Remove(previous)
+			return true
+		}
 	}
+	return false
 }
 
 func (i *Installer) cleanupCaddyBackups() {

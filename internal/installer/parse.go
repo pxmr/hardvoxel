@@ -20,7 +20,7 @@ func RunCLI(ctx context.Context, args []string, out, errOut io.Writer) error {
 	}
 	command := args[0]
 	switch command {
-	case "install", "upgrade", "uninstall":
+	case "install", "upgrade", "uninstall", "recover":
 	default:
 		return fmt.Errorf("unknown system command %q\n%s", command, Usage())
 	}
@@ -37,6 +37,7 @@ func RunCLI(ctx context.Context, args []string, out, errOut io.Writer) error {
 	yesShort := fs.Bool("y", false, "")
 	sourceDir := fs.String("source-dir", "", "")
 	version := fs.String("version", "", "")
+	boot := fs.Bool("boot", false, "")
 	help := fs.Bool("help", false, "")
 	helpShort := fs.Bool("h", false, "")
 	if err := fs.Parse(args[1:]); err != nil {
@@ -51,6 +52,7 @@ func RunCLI(ctx context.Context, args []string, out, errOut io.Writer) error {
 	}
 	options := Options{
 		Command:         command,
+		Boot:            *boot,
 		ControlHost:     normalizeControlHost(*controlHost),
 		Runtime:         *runtimeName,
 		RuntimeExplicit: *runtimeName != "",
@@ -80,6 +82,9 @@ func RunCLI(ctx context.Context, args []string, out, errOut io.Writer) error {
 	}
 	if options.UpgradeBinaries && options.Command != "upgrade" {
 		return fmt.Errorf("--upgrade-binaries is only valid with --upgrade")
+	}
+	if options.Boot && options.Command != "recover" {
+		return fmt.Errorf("--boot is only valid with recover")
 	}
 	if options.Runtime != "" && options.Runtime != "docker" && options.Runtime != "podman" {
 		return fmt.Errorf("--runtime must be docker or podman")

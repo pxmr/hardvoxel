@@ -77,6 +77,7 @@ type Paths struct {
 	CaddyAdminSocket string
 	CaddyPath        string
 	LockPath         string
+	TransactionPath  string
 }
 
 // DefaultPaths returns the production filesystem layout.
@@ -97,12 +98,14 @@ func DefaultPaths() Paths {
 		CaddyAdminSocket: "/run/hardvoxel-caddy/admin.sock",
 		CaddyPath:        "/usr/local/bin/caddy",
 		LockPath:         "/run/hardvoxel-install.lock",
+		TransactionPath:  "/var/lib/hardvoxel/installer-transaction.json",
 	}
 }
 
 // Options configures one installer invocation.
 type Options struct {
 	Command         string
+	Boot            bool
 	ControlHost     string
 	Runtime         string
 	RuntimeExplicit bool
@@ -124,6 +127,9 @@ func (o *Options) normalize() {
 	}
 	if o.Paths.InstallRoot == "" {
 		o.Paths = DefaultPaths()
+	}
+	if o.Paths.TransactionPath == "" && o.Paths.StateDir != "" {
+		o.Paths.TransactionPath = filepath.Join(o.Paths.StateDir, "installer-transaction.json")
 	}
 	if o.Host.Runner == nil {
 		o.Host = DefaultHost()
@@ -147,6 +153,7 @@ type Installer struct {
 	previousRelease string
 	backupDir       string
 	lockFile        *os.File
+	transaction     *transaction
 
 	hooks struct {
 		installUnits       func() error

@@ -18,6 +18,7 @@ or public projects on it; it separates operator responsibilities from software g
 - [ ] Backup retention and storage separate from the server.
 - [ ] Periodic restore drills into a non-production host or temporary state directory.
 - [ ] At least one pre-upgrade backup retained; Hardvoxel upgrades also snapshot state automatically.
+- [ ] If a host outage interrupted an upgrade, boot recovery runs automatically; `sudo hardvoxel system recover` can complete recovery manually.
 
 ## Access and secrets
 

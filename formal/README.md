@@ -37,10 +37,12 @@ installation is needed.
 - `MCEnvironments.cfg`: environment resolution and project-scoped actions
 - `MCPreviews.cfg`: preview lifecycle, secret copies, and source isolation
 - `MCPreviewsLive.cfg`: preview TTL cleanup liveness
+- `MCUpgrade.cfg`: installer transaction safety across crashes
+- `MCUpgradeLive.cfg`: interrupted-upgrade recovery liveness
 
 The core configurations use `Hardvoxel.tla`; the focused models use
-`Domain.tla`, `Secrets.tla`, `Isolation.tla`, `Environments.tla`, and
-`Previews.tla`.
+`Domain.tla`, `Secrets.tla`, `Isolation.tla`, `Environments.tla`,
+`Previews.tla`, and `Upgrade.tla`.
 
 ## What the model covers
 
@@ -68,6 +70,8 @@ symmetry because TLC symmetry reduction is unsound for liveness checking.
 | `Isolation.Deploy`, `Rollback` | config validation, default process limit, baseline profile, and snapshot-preserving rollback |
 | `Environments.Resolve`, `Apply`, `Stop` | overlay resolution into a concrete project/host and project-scoped operations |
 | `Previews.CreatePreview`, `PreviewDeploy` | preview project creation, hostname derivation, and source-snapshot deployment |
+| `Upgrade.BeginUpgrade`, `StageRelease`, `BackupState`, `SwitchRelease` | installer transaction journal, release staging, state backup, and switch |
+| `Upgrade.Crash`, `RecoverRollback`, `RecoverCommitted` | interrupted-upgrade recovery and committed cleanup |
 | `Previews.ExpirePreview`, `CleanupPreview`, `DeletePreview` | TTL expiry, explicit removal, and preview-only cleanup |
 
 The models abstract away image pulls/digests, health-check probe timing,
@@ -159,6 +163,22 @@ Temporal properties:
 - `SourceStopPreservesPreviews`: stopping/downing the source leaves active preview state and secrets alone
 - `PreviewCleanupFinishes` (liveness under `ProgressFairness`): every expired preview is eventually cleaned up
 
+### Upgrade transaction model (`Upgrade.tla`)
+
+- `TypeOK`
+- `StoppedOnlyDuringTransaction`: the daemon is stopped only while a transaction journal exists
+- `CandidateExistsForNew`: a new current release has a staged release directory
+- `CaddyBackupTracksChange`: a Caddy backup exists only for the candidate Caddy binary
+- `NewStateRequiresBackup`: candidate state can exist only after a completed state backup
+- `NewDaemonRequiresBackup`: candidate daemon runs only with a state backup available
+- `CommittedJournal`: a committed journal always names a healthy new release and backup
+- `SettledOld`: with no journal, an old current release has old Caddy, state, and daemon
+- `SettledNew`: with no journal, a new current release has new state/daemon and cleaned backups
+
+Temporal property:
+
+- `TransactionRecoveryConverges`: an idle installer with a non-empty journal eventually clears it
+
 ## Liveness properties checked
 
 Under `LiveSpec` fairness (progress/cleanup actions weak-fair, recovery
@@ -172,6 +192,10 @@ configurations without symmetry reduction:
 Under `Previews.tla` fairness, checked on two projects and two preview slots:
 
 - `PreviewCleanupFinishes`: every expired preview eventually returns to an unused slot
+
+Under `Upgrade.tla` recovery fairness, checked on the installer transaction state machine:
+
+- `TransactionRecoveryConverges`: every interrupted transaction eventually reaches a settled state
 
 ## Domain ownership model (`Domain.tla`)
 
@@ -234,6 +258,16 @@ clears only the preview slot, and preserves preview secrets across source
 rotations and source stop/down. Explicit removal cannot race an in-flight
 preview deploy.
 
+## Upgrade transaction model
+
+`Upgrade.tla` models the durable installer journal and crash points around
+release staging, optional Caddy replacement, daemon stop, state backup, release
+switch, candidate start, health-gated commit, rollback, and post-commit
+cleanup. Recovery from a committed journal finishes cleanup; recovery from any
+uncommitted journal restores old Caddy/state/release and restarts the old
+daemon. The model checks that no crash point leaves an unaudited mix of old
+and new durable state.
+
 ## Findings
 
 - The model found that retiring old containers before `SucceedDeployment`
@@ -279,3 +313,7 @@ preview deploy.
   intended.
 - Environment overlay deep merge and validation remain pure Go functions; the
   model starts from a validated resolved project/host pair.
+- The upgrade model abstracts atomic file writes, SQLite `VACUUM INTO`, and
+  systemd command execution; crash recovery is represented by the next
+  recovery action and the actual Go installer uses a persistent journal plus a
+  boot recovery unit.

@@ -17,9 +17,6 @@ extensions and areas intentionally left to Go, e2e, and operational tests.
   creation, and failures between those steps.
 - **API lock interactions.** Model `domainMu`, per-project locks, secret/admin operations,
   previews, route locks, rollback, and reconciliation racing together.
-- **Upgrade transaction.** Model release install/switch, state backup/restore, daemon health
-  rollback, Caddy config migration, and partial failures. Real-server testing found an upgrade
-  logging gap not covered by the model.
 - **Crash/restart in feature models.** Add crash and recovery to `Secrets.tla`, `Previews.tla`,
   `Isolation.tla`, and `Environments.tla`.
 - **v2 capacity pool design.** Model agents, scheduling, rescheduling, partial failure,

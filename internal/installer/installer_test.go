@@ -226,6 +226,7 @@ func testPaths(root string) Paths {
 		CaddyAdminSocket: filepath.Join(root, "run", "hardvoxel-caddy", "admin.sock"),
 		CaddyPath:        filepath.Join(root, "usr", "local", "bin", "caddy"),
 		LockPath:         filepath.Join(root, "run", "installer.lock"),
+		TransactionPath:  filepath.Join(root, "var", "lib", "hardvoxel", "installer-transaction.json"),
 	}
 }
 
@@ -329,13 +330,13 @@ func TestFreshInstall(t *testing.T) {
 	if data, err := os.ReadFile(filepath.Join(paths.ConfigDir, "control-host")); err != nil || string(data) != "app.example.com\n" {
 		t.Fatalf("control-host = %q, %v", data, err)
 	}
-	for _, unit := range []string{"hardvoxel-daemon.service", "hardvoxel-caddy.service"} {
+	for _, unit := range []string{"hardvoxel-daemon.service", "hardvoxel-caddy.service", "hardvoxel-recover.service"} {
 		if _, err := os.Stat(filepath.Join(paths.SystemdDir, unit)); err != nil {
 			t.Fatalf("missing unit %s: %v", unit, err)
 		}
 	}
 	calls := runner.snapshot()
-	if !hasCall(calls, "systemctl", "enable", "hardvoxel-caddy.service", "hardvoxel-daemon.service") ||
+	if !hasCall(calls, "systemctl", "enable", "hardvoxel-caddy.service", "hardvoxel-recover.service", "hardvoxel-daemon.service") ||
 		!hasCall(calls, "systemctl", "restart", "hardvoxel-caddy.service") ||
 		!hasCall(calls, "systemctl", "restart", "hardvoxel-daemon.service") {
 		t.Fatalf("systemctl calls = %#v", calls)
@@ -413,7 +414,13 @@ func TestUpgradeFailureRollsBack(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			installer, runner, paths, previous := setupUpgrade(t)
 			if mode == "install_units" {
-				installer.hooks.installUnits = func() error { return errors.New("unit install failed") }
+				installer.hooks.installUnits = func() error {
+					data, err := os.ReadFile(paths.TransactionPath)
+					if err != nil || !strings.Contains(string(data), `"phase": "backed_up"`) {
+						t.Fatalf("transaction journal missing backed_up phase: %q, %v", data, err)
+					}
+					return errors.New("unit install failed")
+				}
 			} else {
 				installer.hooks.startServices = func(context.Context) error { return errors.New("daemon unhealthy") }
 			}
@@ -443,6 +450,9 @@ func TestUpgradeFailureRollsBack(t *testing.T) {
 			backups, err := os.ReadDir(filepath.Join(paths.StateDir, "backups"))
 			if err != nil || len(backups) == 0 {
 				t.Fatalf("state backup missing: %v", err)
+			}
+			if _, err := os.Stat(paths.TransactionPath); !os.IsNotExist(err) {
+				t.Fatalf("installer transaction was not cleared: %v", err)
 			}
 			calls := runner.snapshot()
 			if !hasCall(calls, "systemctl", "restart", "hardvoxel-daemon.service") {
@@ -524,7 +534,7 @@ func TestUninstallPurge(t *testing.T) {
 	if !hasCall(calls, "docker", "rm", "-f", "cid1", "cid2") || !hasCall(calls, "docker", "network", "rm", "net1") {
 		t.Fatalf("runtime cleanup calls = %#v", calls)
 	}
-	if !hasCall(calls, "systemctl", "disable", "--now", "hardvoxel-daemon.service", "hardvoxel-caddy.service") {
+	if !hasCall(calls, "systemctl", "disable", "--now", "hardvoxel-daemon.service", "hardvoxel-caddy.service", "hardvoxel-recover.service") {
 		t.Fatalf("systemctl calls = %#v", calls)
 	}
 }
@@ -896,4 +906,200 @@ func TestBootstrapRejectsChecksumMismatch(t *testing.T) {
 		t.Fatalf("error = %v, output = %s", err, output)
 	}
 	_ = root
+}
+
+func writeTransactionFile(t *testing.T, paths Paths, tx *transaction) {
+	t.Helper()
+	data, err := json.Marshal(tx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(paths.TransactionPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(paths.TransactionPath, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func recoveryFixture(t *testing.T) (*Installer, *fakeRunner, Paths, string, string) {
+	t.Helper()
+	root := t.TempDir()
+	paths := testPaths(root)
+	previous := filepath.Join(paths.ReleasesDir, "prev")
+	newRelease := filepath.Join(paths.ReleasesDir, "new")
+	for _, dir := range []string{filepath.Join(previous, "bin"), filepath.Join(newRelease, "bin"), filepath.Dir(paths.BinDir), paths.RunDirForTest(), paths.StateDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(previous, paths.CurrentLink); err != nil {
+		t.Fatal(err)
+	}
+	runner := &fakeRunner{}
+	installer := newInstaller(Options{
+		Command: "recover",
+		Paths:   paths,
+		Host:    testHost(runner),
+	})
+	installer.out = io.Discard
+	installer.errOut = io.Discard
+	installer.hooks.waitDaemon = func(context.Context) error { return nil }
+	installer.hooks.waitCaddy = func(context.Context) error { return nil }
+	return installer, runner, paths, previous, newRelease
+}
+
+func (p Paths) RunDirForTest() string {
+	return filepath.Dir(p.LockPath)
+}
+
+func TestRecoverInterruptedTransaction(t *testing.T) {
+	t.Run("staging", func(t *testing.T) {
+		installer, runner, paths, previous, newRelease := recoveryFixture(t)
+		writeTransactionFile(t, paths, &transaction{
+			Version: transactionVersion, Action: "upgrade", Phase: "staging",
+			PreviousRelease: previous, NewRelease: newRelease,
+		})
+		if err := installer.Run(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(newRelease); !os.IsNotExist(err) {
+			t.Fatalf("staged release remains: %v", err)
+		}
+		if current, _ := filepath.EvalSymlinks(paths.CurrentLink); current != previous {
+			t.Fatalf("current = %s, want %s", current, previous)
+		}
+		if _, err := os.Stat(paths.TransactionPath); !os.IsNotExist(err) {
+			t.Fatalf("transaction remains: %v", err)
+		}
+		if !hasCall(runner.snapshot(), "systemctl", "restart", "hardvoxel-daemon.service") {
+			t.Fatalf("calls = %#v", runner.snapshot())
+		}
+	})
+
+	t.Run("switched", func(t *testing.T) {
+		installer, runner, paths, previous, newRelease := recoveryFixture(t)
+		if err := os.Remove(paths.CurrentLink); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(newRelease, paths.CurrentLink); err != nil {
+			t.Fatal(err)
+		}
+		backupDir := filepath.Join(paths.StateDir, "backups", "tx")
+		if err := os.MkdirAll(backupDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(backupDir, "state.db"), []byte("restored-state"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(paths.StateDir, "state.db"), []byte("changed-state"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Dir(paths.CaddyPath), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(paths.CaddyPath, []byte("new-caddy"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(paths.CaddyPath+".previous", []byte("old-caddy"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeTransactionFile(t, paths, &transaction{
+			Version: transactionVersion, Action: "upgrade", Phase: "starting",
+			PreviousRelease: previous, NewRelease: newRelease, BackupDir: backupDir,
+			UpgradeBinaries: true,
+		})
+		if err := installer.Run(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if data, _ := os.ReadFile(filepath.Join(paths.StateDir, "state.db")); string(data) != "restored-state" {
+			t.Fatalf("state = %q", data)
+		}
+		if data, _ := os.ReadFile(paths.CaddyPath); string(data) != "old-caddy" {
+			t.Fatalf("caddy = %q", data)
+		}
+		if current, _ := filepath.EvalSymlinks(paths.CurrentLink); current != previous {
+			t.Fatalf("current = %s, want %s", current, previous)
+		}
+		if _, err := os.Stat(newRelease); !os.IsNotExist(err) {
+			t.Fatalf("new release remains: %v", err)
+		}
+		calls := runner.snapshot()
+		if !hasCall(calls, "systemctl", "restart", "hardvoxel-caddy.service") || !hasCall(calls, "systemctl", "restart", "hardvoxel-daemon.service") {
+			t.Fatalf("calls = %#v", calls)
+		}
+	})
+
+	t.Run("boot", func(t *testing.T) {
+		installer, runner, paths, previous, newRelease := recoveryFixture(t)
+		if err := os.Remove(paths.CurrentLink); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(newRelease, paths.CurrentLink); err != nil {
+			t.Fatal(err)
+		}
+		writeTransactionFile(t, paths, &transaction{
+			Version: transactionVersion, Action: "upgrade", Phase: "switching",
+			PreviousRelease: previous, NewRelease: newRelease,
+		})
+		installer.options.Boot = true
+		if err := installer.Run(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if current, _ := filepath.EvalSymlinks(paths.CurrentLink); current != previous {
+			t.Fatalf("current = %s, want %s", current, previous)
+		}
+		for _, call := range runner.snapshot() {
+			if call.name == "systemctl" && len(call.args) > 0 && (call.args[0] == "restart" || call.args[0] == "start") {
+				t.Fatalf("boot recovery restarted a service: %#v", call)
+			}
+		}
+	})
+
+	t.Run("committed", func(t *testing.T) {
+		installer, runner, paths, _, newRelease := recoveryFixture(t)
+		if err := os.Remove(paths.CurrentLink); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(newRelease, paths.CurrentLink); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Dir(paths.CaddyPath), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(paths.CaddyPath+".previous", []byte("old"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeTransactionFile(t, paths, &transaction{
+			Version: transactionVersion, Action: "upgrade", Phase: "committed",
+			PreviousRelease: filepath.Join(paths.ReleasesDir, "prev"), NewRelease: newRelease,
+		})
+		if err := installer.Run(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if current, _ := filepath.EvalSymlinks(paths.CurrentLink); current != newRelease {
+			t.Fatalf("current = %s, want %s", current, newRelease)
+		}
+		if _, err := os.Stat(paths.CaddyPath + ".previous"); !os.IsNotExist(err) {
+			t.Fatalf("caddy backup remains: %v", err)
+		}
+		if len(runner.snapshot()) != 0 {
+			t.Fatalf("committed recovery ran commands: %#v", runner.snapshot())
+		}
+	})
+
+	t.Run("missing backup keeps journal", func(t *testing.T) {
+		installer, _, paths, previous, newRelease := recoveryFixture(t)
+		backupDir := filepath.Join(paths.StateDir, "backups", "missing")
+		writeTransactionFile(t, paths, &transaction{
+			Version: transactionVersion, Action: "upgrade", Phase: "backed_up",
+			PreviousRelease: previous, NewRelease: newRelease, BackupDir: backupDir,
+		})
+		if err := installer.Run(context.Background()); err == nil || !strings.Contains(err.Error(), "state backup is missing") {
+			t.Fatalf("error = %v", err)
+		}
+		if _, err := os.Stat(paths.TransactionPath); err != nil {
+			t.Fatalf("journal should be retained for manual recovery: %v", err)
+		}
+	})
 }

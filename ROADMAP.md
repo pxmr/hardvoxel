@@ -19,9 +19,9 @@ a local daemon and an embedded Caddy ingress. The first tagged release is `v0.1.
 
 ## v1.x
 
-- [ ] Optional browser UI.
+The CLI and HTTPS API remain the supported interface. The optional browser UI is deferred and not planned for the current milestone.
 
-## Production readiness
+### Production readiness
 
 - [ ] Rootless Docker/Podman runtime support.
 - [ ] Scheduled encrypted backups for state, secrets, and named volumes.

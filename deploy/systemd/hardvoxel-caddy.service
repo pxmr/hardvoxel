@@ -1,7 +1,7 @@
 [Unit]
 Description=Hardvoxel Caddy ingress
 Documentation=https://hardvoxel.com/docs
-After=network-online.target
+After=network-online.target hardvoxel-recover.service
 Wants=network-online.target
 
 [Service]

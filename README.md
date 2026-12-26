@@ -141,8 +141,9 @@ curl -fsSL https://raw.githubusercontent.com/pxmr/hardvoxel/main/install.sh |
 An upgrade installs a new versioned release under `/opt/hardvoxel/releases`, backs up the SQLite
 state, switches the `current` symlink, and restarts only the daemon. Caddy and the application
 containers keep serving traffic. If the new daemon does not become healthy, the installer switches
-back to the previous release and restores the state backup. Use `--upgrade-binaries` to also update
-Caddy; that restarts Caddy and briefly interrupts ingress.
+back to the previous release and restores the state backup. A durable transaction journal lets the
+next installer run or boot recovery service complete or roll back an interrupted upgrade. Use
+`--upgrade-binaries` to also update Caddy; that restarts Caddy and briefly interrupts ingress.
 
 ## Daemon
 

@@ -1,0 +1,14 @@
+[Unit]
+Description=Hardvoxel interrupted installer recovery
+Documentation=https://hardvoxel.com/docs
+After=local-fs.target
+Before=hardvoxel-daemon.service hardvoxel-caddy.service
+ConditionPathExists=/usr/local/bin/hardvoxel
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/hardvoxel system recover --boot
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

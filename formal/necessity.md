@@ -33,6 +33,7 @@ the existing tests.
 | R14 | Previews derive from succeeded snapshots, isolate source state/secrets, and expire cleanly. |
 | R15 | Environment overlays resolve to project-scoped targets without cross-project mutation. |
 | R16 | Deploy tokens cannot bypass container hardening defaults or request unsafe runtime options. |
+| R17 | Interrupted upgrades leave a durable journal and converge to either the old or committed new state. |
 
 ## Formal necessity experiments
 
@@ -203,6 +204,9 @@ Previously documented counterexamples:
   command with embedded systemd/Caddy assets, file locking, typed Caddy JSON
   migration, automatic release checksum verification in the thin shell
   bootstrap, unit tests, and real Debian VM install/rollback/uninstall tests.
+- Added a crash-safe installer transaction journal with recovery on the next
+  installer run and a boot-time `hardvoxel-recover.service`, plus `Upgrade.tla`
+  model checking interrupt/crash/commit recovery and liveness.
 - Real-server upgrade testing found that older Caddy bootstrap configs lacked
   access-log settings; upgrades now refresh the Caddy profile config and apply
   event-log settings through the running admin API without restarting Caddy.

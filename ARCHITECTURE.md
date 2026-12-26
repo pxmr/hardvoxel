@@ -527,6 +527,10 @@ The installer is also the updater. There is no auto-update.
 - The installer is a root-only Go subcommand. It embeds the systemd units and Caddy profiles,
   serializes operations with a file lock, uses typed JSON for Caddy config migration, validates
   before switching, and owns the upgrade rollback transaction.
+- Upgrades write a durable transaction journal. If the installer is interrupted, the next
+  installer operation or the boot-time `hardvoxel-recover.service` rolls back an uncommitted
+  upgrade or finishes cleanup for a committed one; `hardvoxel system recover` also exposes this
+  recovery manually.
 - The installer detects an existing install and runs an upgrade instead of a reinstall.
 - Releases live in `/opt/hardvoxel/releases/<version>-<timestamp>`; `/opt/hardvoxel/current` is an
   atomic symlink. The CLI and daemon are symlinked through `current`.
@@ -664,7 +668,7 @@ replace the node proxy. Shared storage across machines is not promised.
 | Secret delivery | Read-only file mounts by default | Avoids env leakage; env fallback is explicit. |
 | Secret management | Local admin socket, optionally over SSH | Same management-surface rule as tokens. |
 | Secret encryption | Host disk encryption | A key on the same disk is not a root boundary. |
-| Browser UI | Not in v1 | CLI and API first. |
+| Browser UI | Deferred | CLI and HTTPS API remain the supported interface for now. |
 | Control-plane hostname | Required | TLS and routing; separate from app hosts. |
 | State | SQLite | Single host, embedded, no database server. |
 | Runtime | Docker / Podman | Existing ecosystem and images; containerd alone is not a user-facing runtime. |
