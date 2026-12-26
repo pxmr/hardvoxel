@@ -32,6 +32,10 @@ existing public primitives without weakening correctness or reaching into
 private core state. The response is then the smallest primitive needed to close
 that gap, never the whole surrounding workflow.
 
+The gate and its design constraints are mechanically modeled in
+[`formal/Core.tla`](formal/Core.tla) with baseline and expected-violation
+configurations run by `make formal`.
+
 Before anything is added to the core, it must pass **every** one of these checks:
 
 1. **It protects a core invariant.** It is directly required for safe deploy,

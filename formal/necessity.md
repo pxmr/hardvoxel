@@ -34,6 +34,24 @@ the existing tests.
 | R16 | Deploy tokens cannot bypass container hardening defaults or request unsafe runtime options. |
 | R17 | Interrupted upgrades leave a durable journal and converge to either the old or committed new state. |
 
+## Core design constraint model
+
+`formal/Core.tla` formalizes the inclusion gate and design constraints from
+`CORE.md` as a finite classification state machine. Representative features
+must satisfy all five gate criteria to enter the core; required invariants must
+remain coverable; completed designs must cover every invariant, remain
+irredundant, choose exactly one alternative state mechanism, and keep optional
+workflows outside the core.
+
+`make formal` checks the baseline design model and its completion liveness,
+plus three expected-violation necessity configurations:
+
+| Experiment | Result | Interpretation |
+| --- | --- | --- |
+| Disable the inclusion gate (`MCCoreGateOff.cfg`) | `OnlyAdmissibleCore` violated | The gate is necessary to keep optional workflows out of the core. |
+| Disable minimality (`MCCoreMinimalityOff.cfg`) | `NoDuplicateAlternative` violated | The minimality guard is necessary to reject duplicate mechanisms for the same requirement. |
+| Disable coverage guard (`MCCoreCoverageOff.cfg`) | `CoverageFeasible` violated | The coverage guard is necessary to prevent excluding the last provider of a required invariant. |
+
 ## Formal necessity experiments
 
 Each experiment disables one mechanism in a copy of the TLA+ model and checks

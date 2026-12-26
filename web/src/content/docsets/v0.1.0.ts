@@ -15,6 +15,7 @@ export const docsV010: DocsVersion = {
 - SQLite is the only database; secrets are root-owned files outside SQLite.
 - Core owns mechanisms that must be correct. External tools own policies and workflows built on public primitives.
 - No schedulers, dashboards, hosted storage, accounts, plugin runtime, or UI inside the core.
+- The inclusion gate and core design constraints are modeled in formal/Core.tla and checked with TLC.
 
 ## Requirements
 

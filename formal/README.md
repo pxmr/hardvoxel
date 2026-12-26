@@ -2,7 +2,8 @@
 
 Abstract TLA+ models of Hardvoxel's deploy, rollback, routing, crash recovery,
 domain ownership, versioned secrets, environment resolution, container
-hardening baseline, and crash-safe installer transactions. They model ordering and failure
+hardening baseline, crash-safe installer transactions, and the core
+design-constraint/inclusion-gate model. They model ordering and failure
 boundaries between SQLite state, the container runtime, and Caddy; they do not
 verify Docker, Podman, Caddy, SQLite, the kernel, or the Go compiler/runtime.
 
@@ -37,10 +38,14 @@ installation is needed.
 - `MCEnvironments.cfg`: environment resolution and project-scoped actions
 - `MCUpgrade.cfg`: installer transaction safety across crashes
 - `MCUpgradeLive.cfg`: interrupted-upgrade recovery liveness
+- `MCCore.cfg`: core design constraints, inclusion gate, and minimality
+- `MCCoreLive.cfg`: core design classification completion liveness
+- `MCCoreGateOff.cfg`, `MCCoreMinimalityOff.cfg`, `MCCoreCoverageOff.cfg`: expected-violation
+  necessity experiments for the design guards
 
-The core configurations use `Hardvoxel.tla`; the focused models use
+The deploy configurations use `Hardvoxel.tla`; the focused runtime models use
 `Domain.tla`, `Secrets.tla`, `Isolation.tla`, `Environments.tla`, and
-`Upgrade.tla`.
+`Upgrade.tla`; `Core.tla` models the design rules themselves.
 
 ## What the model covers
 
@@ -79,6 +84,35 @@ arithmetic, and runtime CLI flag syntax. Those are covered by Go and e2e tests.
 Domain conflicts are modeled in `Domain.tla` rather than `Hardvoxel.tla`.
 
 ## Invariants checked
+
+### Core design model (`Core.tla`)
+
+`Core.tla` turns the inclusion gate in `CORE.md` into a finite feature
+classification state machine. Candidate features are classified as
+`undecided`, `core`, or `outside`; a feature can enter the core only when it
+protects a required invariant, cannot be externally composed, needs atomic
+core coupling, has a bounded recoverable lifecycle, and preserves the trust
+boundary. Optional workflows can be excluded but never admitted to the core.
+
+Checked invariants:
+
+- `OnlyAdmissibleCore`: every core feature passes the strict inclusion gate
+- `OptionalNeverCore`: previews, observability, and scheduled backups never enter the core
+- `CoverageFeasible`: excluding a feature never removes the last possible provider of a required invariant
+- `NoDuplicateAlternative`: at most one alternative mechanism is admitted for a requirement
+- `CompleteCoreMinimal`: a finished design covers every requirement and no core feature is redundant
+- `CompleteDesignShape`: the completed design contains the required feature set, exactly one state
+  mechanism, and no optional workflow
+
+Temporal property under classification fairness:
+
+- `Completion`: every candidate feature is eventually classified and the design settles complete
+
+The `GateCheck`, `MinimalityGuard`, and `CoverageGuard` constants are necessity
+toggles. `formal/check.sh` runs three expected-violation configurations to prove
+the guards are not vacuous: disabling the gate violates `OnlyAdmissibleCore`,
+disabling minimality violates `NoDuplicateAlternative`, and disabling coverage
+violates `CoverageFeasible`.
 
 ### Core deploy model
 
@@ -242,6 +276,11 @@ are covered by Go tests.
   container isolation, and crash-safe installer transactions without finding
   new production counterexamples; they document and mechanically check the
   invariants added for those features.
+- The core design model confirms the inclusion gate rejects representative
+  optional workflows, minimality prevents duplicate state mechanisms, and
+  coverage prevents excluding the last provider of a required invariant.
+  Its expected-violation configs make each guard's necessity mechanically
+  checked.
 
 ## Notes and assumptions
 
@@ -267,6 +306,9 @@ are covered by Go tests.
   intended.
 - Environment overlay deep merge and validation remain pure Go functions; the
   model starts from a validated resolved project/host pair.
+- `Core.tla` models the design inclusion gate over a representative finite
+  feature inventory; the feature facts, requirement groups, and alternative
+  mechanisms are explicit design inputs, not runtime execution traces.
 - The upgrade model abstracts atomic file writes, SQLite `VACUUM INTO`, and
   systemd command execution; crash recovery is represented by the next
   recovery action and the actual Go installer uses a persistent journal plus a
