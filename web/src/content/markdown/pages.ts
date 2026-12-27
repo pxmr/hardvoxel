@@ -162,6 +162,10 @@ The publisher is the data controller. Contact hello@hardvoxel.com.
 
 The host may process the IP address, request headers, timestamp, and requested URL for security and availability. Legal basis: legitimate interest. Retention: up to 30 days.
 
+## Analytics
+
+The site uses a self-hosted Umami instance at https://stats.unrom.com to measure aggregate audience size and see which pages are read. It records the page URL, referrer, page title, screen size, language, browser, operating system, device type, and country. Umami is cookieless and stores nothing on your device; it derives an identity server-side from a salted hash of your IP address and user agent. The IP address is used to derive the country and is not stored in the analytics database. Query strings are excluded and the Do Not Track browser signal is honored. Legal basis: legitimate interest. Retention: up to 12 months.
+
 ## Your rights
 
 You can request access, correction, erasure, restriction, or objection, and request portability where it applies. Email hello@hardvoxel.com. You can also complain to the CNIL.

@@ -175,6 +175,15 @@ function RootShell({ children }: { children: ReactNode }) {
       <head>
         <HeadContent />
         <script dangerouslySetInnerHTML={{ __html: fouc }} />
+        {/* Self-hosted, cookieless Umami analytics. */}
+        <script
+          defer
+          src="https://stats.unrom.com/script.js"
+          data-website-id="419599a2-c3f1-4187-b247-ddb15bab9469"
+          data-domains="hardvoxel.com"
+          data-exclude-search="true"
+          data-do-not-track="true"
+        />
       </head>
       <body>
         {children}

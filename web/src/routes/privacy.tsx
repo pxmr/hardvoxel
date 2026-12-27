@@ -9,7 +9,7 @@ export const Route = createFileRoute("/privacy")({
     pageHead({
       title: "Privacy policy | Hardvoxel",
       description:
-        "How Hardvoxel handles personal data: emails you send, standard server logs, and the theme preference stored in your browser. No analytics or ad cookies.",
+        "How Hardvoxel handles personal data: emails you send, cookieless self-hosted analytics, standard server logs, and the theme preference stored in your browser.",
       path: "/privacy",
     }),
   component: PrivacyPage,
@@ -25,7 +25,7 @@ function PrivacyPage() {
             How Hardvoxel handles personal data on this website.
           </p>
           <p className="mt-4 font-mono text-xs font-medium tracking-wide text-muted-foreground">
-            Last updated: 7 November 2026
+            Last updated: 27 December 2026
           </p>
         </div>
       </section>
@@ -60,6 +60,25 @@ function PrivacyPage() {
               reliability, and troubleshooting.
             </p>
             <p>
+              <span className="font-medium text-foreground">Site analytics.</span> This site uses a
+              self-hosted Umami instance at{" "}
+              <a
+                href="https://stats.unrom.com"
+                target="_blank"
+                rel="noopener"
+                className="font-medium text-foreground hover:opacity-60"
+              >
+                stats.unrom.com
+              </a>{" "}
+              to measure aggregate audience size and see which pages are read. It records the page
+              URL, referrer, page title, screen size, language, browser, operating system, device
+              type, and country. Umami is cookieless and stores nothing on your device; it derives
+              an identity server-side from a salted hash of your IP address and user agent. The IP
+              address is used to derive the country and is not stored in the analytics database.
+              Query strings are excluded from analytics, and the Do Not Track browser signal is
+              honored.
+            </p>
+            <p>
               <span className="font-medium text-foreground">Theme preference.</span> The light or
               dark choice is stored in your browser&apos;s local storage. It stays on your device
               and is not sent to us.
@@ -68,23 +87,24 @@ function PrivacyPage() {
 
           <h2 className="display mt-16 text-3xl">What we do not collect</h2>
           <p className="mt-6 text-sm text-muted-foreground">
-            This website does not use analytics, advertising cookies, tracking pixels, or
-            third-party font requests. There are no user accounts yet, so we do not collect account
-            or billing data.
+            This website does not use advertising cookies, tracking pixels, cross-site tracking, or
+            third-party font requests. Analytics is cookieless and stores nothing on your device.
+            There are no user accounts yet, so we do not collect account or billing data.
           </p>
 
           <h2 className="display mt-16 text-3xl">Why we process it</h2>
           <p className="mt-6 text-sm text-muted-foreground">
             We process emails to respond to you and, where relevant, to take steps before entering
             into an agreement. We process server logs on the basis of our legitimate interest in
-            keeping the site secure and available.
+            keeping the site secure and available. We process analytics on the basis of our
+            legitimate interest in measuring which documentation is useful and improving the site.
           </p>
 
           <h2 className="display mt-16 text-3xl">How long we keep it</h2>
           <p className="mt-6 text-sm text-muted-foreground">
             Emails are kept for as long as needed to handle your request and meet legal obligations.
-            Server logs are kept only as long as needed for security and troubleshooting. The theme
-            preference stays in your browser until you clear it.
+            Server logs are kept for up to 30 days. Analytics events are kept for up to 12 months.
+            The theme preference stays in your browser until you clear it.
           </p>
 
           <h2 className="display mt-16 text-3xl">Your rights</h2>
@@ -105,7 +125,8 @@ function PrivacyPage() {
           <h2 className="display mt-16 text-3xl">Changes</h2>
           <p className="mt-6 text-sm text-muted-foreground">
             This policy will be revised when the product opens to customers and when payment,
-            accounts, or analytics are introduced. The date at the top shows the current version.
+            accounts, or new processing are introduced. The date at the top shows the current
+            version.
           </p>
 
           <p className="mt-10 text-sm text-muted-foreground">
