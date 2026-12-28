@@ -1,0 +1,8 @@
+services:
+  hardvoxel-web:
+    networks: !override
+      default: {}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
